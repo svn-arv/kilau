@@ -7,18 +7,31 @@ import {
   calculateZakatEmas,
   formatGrams,
   formatIdr,
+  getKaratLabelForPurity,
   getPurityPctForKarat,
 } from "./gold";
 
 describe("karat purity lookup", () => {
   it("maps Indonesian karat labels to purity percentages", () => {
     expect(getPurityPctForKarat("24K")).toBe(99.9);
+    expect(getPurityPctForKarat("23K")).toBe(95.8);
+    expect(getPurityPctForKarat("20K")).toBe(83.3);
     expect(getPurityPctForKarat("18K")).toBe(75);
+    expect(getPurityPctForKarat("14K")).toBe(58.5);
+    expect(getPurityPctForKarat("10K")).toBe(41.7);
     expect(getPurityPctForKarat("9K")).toBe(37.5);
   });
 
   it("returns undefined for unknown karat labels", () => {
-    expect(getPurityPctForKarat("14K")).toBeUndefined();
+    expect(getPurityPctForKarat("13K")).toBeUndefined();
+  });
+
+  it("maps known purity percentages back to karat labels", () => {
+    expect(getKaratLabelForPurity(99.9)).toBe("24K");
+    expect(getKaratLabelForPurity(70)).toBe("17K");
+    expect(getKaratLabelForPurity(75)).toBe("18K");
+    expect(getKaratLabelForPurity(58.5)).toBe("14K");
+    expect(getKaratLabelForPurity(61.2)).toBeUndefined();
   });
 });
 

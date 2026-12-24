@@ -299,5 +299,48 @@ describe("explainAssetValuation", () => {
     expect(explanation.cutIdrApplied).toBe(100_000);
     expect(explanation.estimatedBuybackIdr).toBe(1_900_000);
   });
+
+  it("uses default flat IDR cuts when item override is unset", () => {
+    const withReceipt = explainAssetValuation({
+      category: "perhiasan",
+      brand: null,
+      purityPct: 75,
+      grossWeightG: 4,
+      netGoldWeightG: 4,
+      hasReceipt: true,
+      shopBuybackCutPct: null,
+      shopBuybackCutIdr: null,
+      snapshots: sampleSnapshots,
+      ref24kBuybackIdr: 2_000_000,
+      settings: {
+        ...baseSettings,
+        defaultJewelryCutIdr: 120_000,
+        defaultNoReceiptCutIdr: 400_000,
+      },
+    });
+    expect(withReceipt.cutIdrApplied).toBe(120_000);
+    expect(withReceipt.estimatedBuybackIdr).toBe(5_880_000);
+
+    const noReceipt = explainAssetValuation({
+      category: "perhiasan",
+      brand: null,
+      purityPct: 75,
+      grossWeightG: 4,
+      netGoldWeightG: 4,
+      hasReceipt: false,
+      shopBuybackCutPct: 5,
+      shopBuybackCutIdr: 50_000,
+      snapshots: sampleSnapshots,
+      ref24kBuybackIdr: 2_000_000,
+      settings: {
+        ...baseSettings,
+        defaultJewelryCutIdr: 120_000,
+        defaultNoReceiptCutIdr: 400_000,
+      },
+    });
+    expect(noReceipt.cutIdrApplied).toBe(400_000);
+    expect(noReceipt.cutPctApplied).toBe(0);
+    expect(noReceipt.estimatedBuybackIdr).toBe(5_600_000);
+  });
 });
 
