@@ -1,0 +1,871 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import {
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Home,
+  Plus,
+  Search,
+  Settings,
+  TrendingUp,
+  Vault,
+} from "lucide-react";
+import { formatGrams, formatIdr } from "../shared/gold";
+import {
+  estimateAssetBuybackIdr,
+  explainAssetValuation,
+  summarizePortfolio,
+  type AssetCategory,
+  type DisposalType,
+  type ValuationSettings,
+} from "../shared/portfolio";
+import {
+  createAsset,
+  createStorageLocation,
+  deleteAsset,
+  deleteStorageLocation,
+  fetchAssets,
+  fetchLatestPriceSnapshots,
+  fetchProfile,
+  fetchStorageLocations,
+  recordDisposal,
+  updateAsset,
+  updateProfile,
+  type AssetFormInput,
+  type FullAsset,
+  type PriceSnapshotRow,
+  type StorageLocation,
+  type UserProfile,
+} from "./lib/api";
+import {
+  BRAND_LABELS,
+  PRICE_SOURCE_LABELS,
+  STATUS_LABELS,
+} from "./lib/labels";
+import { isSupabaseConfigured, supabase } from "./lib/supabase";
+import { AssetDetailModal } from "./components/AssetDetailModal";
+import { AssetFormModal } from "./components/AssetFormModal";
+import { AuthScreen } from "./components/AuthScreen";
+import { BrandSeal } from "./components/BrandSeal";
+import { PricesView } from "./components/PricesView";
+import { SettingsView } from "./components/SettingsView";
+
+type TabKey = "home" | "vault" | "prices" | "settings";
+type StatusFilter = "active" | "disposed" | "all";
+
+const TAB_TITLES: Record<TabKey, string> = {
+  home: "Beranda",
+  vault: "Brankas",
+  prices: "Harga",
+  settings: "Setelan",
+};
+
+export function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [locations, setLocations] = useState<StorageLocation[]>([]);
+  const [assets, setAssets] = useState<FullAsset[]>([]);
+  const [snapshots, setSnapshots] = useState<PriceSnapshotRow[]>([]);
+  const [loadingData, setLoadingData] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [tab, setTab] = useState<TabKey>("home");
+  const [privacyMode, setPrivacyMode] = useState(false);
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<"all" | AssetCategory>(
+    "all",
+  );
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
+
+  const [showForm, setShowForm] = useState(false);
+  const [formDefaultCategory, setFormDefaultCategory] =
+    useState<AssetCategory>("logam_mulia");
+  const [editingAsset, setEditingAsset] = useState<FullAsset | null>(null);
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+
+  const [syncingPrices, setSyncingPrices] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      setSession(data.session);
+      setAuthReady(true);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+      setSession(next);
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  const loadWorkspace = useCallback(async (userId: string) => {
+    setLoadingData(true);
+    setError(null);
+    try {
+      const [nextProfile, nextLocs, nextAssets, nextPrices] = await Promise.all(
+        [
+          fetchProfile(userId),
+          fetchStorageLocations(),
+          fetchAssets(),
+          fetchLatestPriceSnapshots(),
+        ],
+      );
+      setProfile(nextProfile);
+      setPrivacyMode((prev) => prev || nextProfile.privacy_mode_default);
+      setLocations(nextLocs);
+      setAssets(nextAssets);
+      setSnapshots(nextPrices);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Gagal memuat data brankas.",
+      );
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!session?.user.id) {
+      setProfile(null);
+      setAssets([]);
+      setLocations([]);
+      setSnapshots([]);
+      return;
+    }
+    void loadWorkspace(session.user.id);
+  }, [session?.user.id, loadWorkspace]);
+
+  const valuationSettings: ValuationSettings = useMemo(
+    () => ({
+      defaultJewelryCutPct: profile
+        ? Number(profile.default_jewelry_cut_pct)
+        : 10,
+      defaultNoReceiptCutPct: profile
+        ? Number(profile.default_no_receipt_cut_pct)
+        : 20,
+      zakatExcludeDailyWear: profile?.zakat_exclude_daily_wear ?? true,
+      manual24kBuybackIdr: profile?.manual_24k_buyback_idr
+        ? Number(profile.manual_24k_buyback_idr)
+        : null,
+    }),
+    [profile],
+  );
+
+  const summary = useMemo(
+    () =>
+      summarizePortfolio({
+        assets,
+        snapshots,
+        settings: valuationSettings,
+        asOfDate: new Date().toISOString().slice(0, 10),
+      }),
+    [assets, snapshots, valuationSettings],
+  );
+
+  const missingReceiptCount = useMemo(
+    () =>
+      assets.filter((asset) => {
+        const isActive = asset.status === "owned" || asset.status === "pawned";
+        if (!isActive || !asset.details.hasReceipt) return false;
+        return !asset.documents.some((doc) => doc.doc_type === "receipt");
+      }).length,
+    [assets],
+  );
+
+  const filteredAssets = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return assets.filter((asset) => {
+      const isActive = asset.status === "owned" || asset.status === "pawned";
+      if (statusFilter === "active" && !isActive) return false;
+      if (statusFilter === "disposed" && isActive) return false;
+      if (categoryFilter !== "all" && asset.category !== categoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        asset.name.toLowerCase().includes(q) ||
+        (asset.details.brand ?? "").toLowerCase().includes(q) ||
+        (asset.sellerName ?? "").toLowerCase().includes(q) ||
+        (asset.details.invoiceNumber ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [assets, search, categoryFilter, statusFilter]);
+
+  const selectedAsset = useMemo(
+    () => assets.find((a) => a.id === selectedAssetId) ?? null,
+    [assets, selectedAssetId],
+  );
+
+  const privacyBlur = privacyMode ? "privacy-blur" : "";
+
+  function openNewAsset(category: AssetCategory) {
+    setEditingAsset(null);
+    setFormDefaultCategory(category);
+    setShowForm(true);
+  }
+
+  async function handleSaveAsset(input: AssetFormInput) {
+    if (!session) return;
+    const result = editingAsset
+      ? await updateAsset(session.user.id, editingAsset.id, input)
+      : await createAsset(session.user.id, input);
+
+    setEditingAsset(null);
+    await loadWorkspace(session.user.id);
+    if (result.uploadErrors.length > 0) {
+      setError(
+        `Aset tersimpan, tetapi sebagian lampiran gagal diunggah: ${result.uploadErrors.join("; ")}`,
+      );
+    }
+  }
+
+  async function handleDeleteAsset(asset: FullAsset) {
+    if (!session) return;
+    await deleteAsset(asset);
+    await loadWorkspace(session.user.id);
+  }
+
+  async function handleDisposeAsset(
+    assetId: string,
+    input: {
+      disposedAt: string;
+      disposalType: DisposalType;
+      salePriceIdr: number;
+      buyerName: string | null;
+      notes: string | null;
+    },
+  ) {
+    if (!session) return;
+    await recordDisposal(assetId, input);
+    await loadWorkspace(session.user.id);
+  }
+
+  async function handleUpdateProfile(
+    patch: Parameters<typeof updateProfile>[1],
+  ) {
+    if (!session) return;
+    const updated = await updateProfile(session.user.id, patch);
+    setProfile(updated);
+  }
+
+  async function handleSyncPrices() {
+    if (!session) return;
+    setSyncingPrices(true);
+    setSyncMessage(null);
+    try {
+      const response = await fetch("/api/prices/sync", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+      });
+      const body = (await response.json()) as {
+        ok?: boolean;
+        message?: string;
+        count?: number;
+        sources?: string[];
+      };
+      if (!response.ok) {
+        throw new Error(body.message || "Gagal sinkronisasi harga.");
+      }
+      setSyncMessage(
+        body.message ??
+          `Tersinkron ${body.count ?? 0} harga (${(body.sources ?? []).join(", ")}).`,
+      );
+      const refreshed = await fetchLatestPriceSnapshots();
+      setSnapshots(refreshed);
+    } catch (err) {
+      setSyncMessage(
+        err instanceof Error ? err.message : "Gagal sinkronisasi harga.",
+      );
+    } finally {
+      setSyncingPrices(false);
+    }
+  }
+
+  if (!isSupabaseConfigured) {
+    return (
+      <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col items-center justify-center px-6 text-center">
+        <BrandSeal size="lg" />
+        <h1 className="mt-4 text-2xl font-semibold tracking-[-0.02em]">
+          Karatku
+        </h1>
+        <p className="mt-2 text-sm text-[var(--ink-muted)]">
+          Isi <code className="font-mono-code">VITE_SUPABASE_URL</code> dan{" "}
+          <code className="font-mono-code">VITE_SUPABASE_PUBLISHABLE_KEY</code>{" "}
+          di <code className="font-mono-code">.env</code> untuk menghubungkan
+          brankas.
+        </p>
+      </div>
+    );
+  }
+
+  if (!authReady) {
+    return (
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 text-[var(--ink-muted)]">
+        <BrandSeal size="md" />
+        <span className="text-[13px]">Membuka Karatku...</span>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return <AuthScreen />;
+  }
+
+  const totalForSplit = summary.lmBuybackIdr + summary.jewelryBuybackIdr;
+  const lmSplitPct =
+    totalForSplit > 0 ? (summary.lmBuybackIdr / totalForSplit) * 100 : 0;
+
+  return (
+    <div className="min-h-[100dvh]">
+      {/* Sticky translucent iOS navigation bar */}
+      <header className="nav-glass sticky top-0 z-20 border-b border-[var(--sep)] pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex h-14 max-w-md items-center justify-between px-4">
+          <div className="flex items-center gap-2.5">
+            <BrandSeal size="sm" />
+            <div className="leading-tight">
+              <p className="text-[14px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
+                Karatku
+              </p>
+              <p className="tnum text-[11px] text-[var(--ink-muted)]">
+                {summary.refPriceSource
+                  ? `${PRICE_SOURCE_LABELS[summary.refPriceSource]} ${privacyMode ? "••••••" : formatIdr(summary.ref24kBuybackIdr)}/g`
+                  : `v${__APP_VERSION__}`}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPrivacyMode((prev) => !prev)}
+              className="ios-press flex h-9 w-9 items-center justify-center rounded-full bg-[var(--well)] text-[var(--ink-secondary)]"
+              aria-label={
+                privacyMode ? "Tampilkan nominal" : "Sembunyikan nominal"
+              }
+              aria-pressed={privacyMode}
+            >
+              {privacyMode ? (
+                <EyeOff className="h-[17px] w-[17px]" />
+              ) : (
+                <Eye className="h-[17px] w-[17px]" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => openNewAsset("logam_mulia")}
+              className="ios-press flex h-9 w-9 items-center justify-center rounded-full bg-[var(--basalt)] text-[#f5f6f4]"
+              aria-label="Tambah aset emas"
+            >
+              <Plus className="h-[18px] w-[18px]" strokeWidth={2.2} />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-md px-4 pb-[calc(env(safe-area-inset-bottom)+6.25rem)] pt-4">
+        {/* Native iOS Large Title */}
+        <div className="mb-4 flex items-baseline justify-between px-0.5">
+          <h1 className="text-[30px] font-semibold leading-none tracking-[-0.03em] text-[var(--ink)]">
+            {TAB_TITLES[tab]}
+          </h1>
+          {tab === "vault" && (
+            <span className="tnum text-[13px] text-[var(--ink-muted)]">
+              {filteredAssets.length} item
+            </span>
+          )}
+          {tab === "home" && (
+            <span className="font-mono-code text-[11px] text-[var(--ink-tertiary)]">
+              v{__APP_VERSION__}
+            </span>
+          )}
+        </div>
+
+        {error && (
+          <p className="mb-4 rounded-2xl bg-[var(--hematite-bg)] px-4 py-3 text-[13px] text-[var(--hematite)]">
+            {error}
+          </p>
+        )}
+
+        {loadingData && !profile ? (
+          <div className="space-y-3 py-4">
+            <div className="h-44 animate-pulse rounded-[22px] bg-[var(--well)]" />
+            <div className="h-28 animate-pulse rounded-[18px] bg-[var(--well)]" />
+            <div className="h-24 animate-pulse rounded-[18px] bg-[var(--well)]" />
+          </div>
+        ) : tab === "home" ? (
+          <div className="animate-view space-y-4">
+            {/* Brushed Mineral Titanium Hero Card */}
+            <section className="titanium-card rounded-[22px] p-5">
+              <div className="relative">
+                <div className="flex items-center justify-between">
+                  <p className="text-[12px] font-medium text-[#a3aaa7]">
+                    Estimasi Buyback
+                  </p>
+                  <span className="tnum text-[12px] text-[#a3aaa7]">
+                    {summary.activeCount} aset
+                  </span>
+                </div>
+
+                <p
+                  className={`tnum mt-2 text-[34px] font-semibold leading-none tracking-[-0.035em] text-[#f5f6f4] ${privacyBlur}`}
+                >
+                  {formatIdr(Math.round(summary.totalBuybackIdr))}
+                </p>
+
+                <p
+                  className={`tnum mt-2 text-[13px] font-medium ${privacyBlur} ${
+                    summary.unrealizedPnlIdr >= 0
+                      ? "text-[var(--malachite-dark)]"
+                      : "text-[var(--hematite-dark)]"
+                  }`}
+                >
+                  {summary.unrealizedPnlIdr >= 0 ? "+" : ""}
+                  {formatIdr(Math.round(summary.unrealizedPnlIdr))} (
+                  {summary.unrealizedPnlPct.toFixed(1)}%)
+                </p>
+
+                <div className="mt-5 grid grid-cols-3 gap-3 border-t border-white/[0.1] pt-3.5">
+                  <div>
+                    <p className="text-[11px] text-[#98a09d]">Modal</p>
+                    <p
+                      className={`tnum mt-0.5 truncate text-[13px] font-medium text-[#eceeea] ${privacyBlur}`}
+                    >
+                      {formatIdr(summary.totalCostIdr)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[#98a09d]">Berat Fisik</p>
+                    <p className="tnum mt-0.5 text-[13px] font-medium text-[#eceeea]">
+                      {formatGrams(summary.totalPhysicalGrams)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[#98a09d]">Murni 24K</p>
+                    <p className="tnum mt-0.5 text-[13px] font-medium text-[var(--titanium-warm)]">
+                      {formatGrams(summary.totalPureGrams)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {summary.activeCount === 0 ? (
+              <section className="mineral-group p-5">
+                <h2 className="text-[17px] font-semibold tracking-[-0.015em]">
+                  Mulai arsip emas Anda
+                </h2>
+                <p className="mt-1 text-[13px] leading-relaxed text-[var(--ink-muted)]">
+                  Bandingkan harga jual dan buyback dari Antam, Galeri 24, dan
+                  UBS langsung saat menambah barang beserta foto suratnya.
+                </p>
+                <div className="mt-4 grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => openNewAsset("logam_mulia")}
+                    className="btn-primary px-3 text-[14px]"
+                  >
+                    Logam Mulia
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openNewAsset("perhiasan")}
+                    className="btn-secondary px-3 text-[14px]"
+                  >
+                    Perhiasan
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <>
+                {missingReceiptCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setTab("vault")}
+                    className="ios-press mineral-group flex w-full items-center justify-between px-4 py-3.5 text-left"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="h-2 w-2 rounded-full bg-[var(--hematite)]" />
+                      <div>
+                        <p className="text-[14px] font-medium text-[var(--ink)]">
+                          {missingReceiptCount} aset belum ada foto surat
+                        </p>
+                        <p className="text-[12px] text-[var(--ink-muted)]">
+                          Ketuk untuk mengunggah kwitansi toko
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="h-4 w-4 text-[var(--ink-tertiary)]" />
+                  </button>
+                )}
+
+                <section className="mineral-group p-4">
+                  <div className="flex items-baseline justify-between">
+                    <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
+                      Komposisi
+                    </h2>
+                    <span className="tnum text-[12px] text-[var(--ink-muted)]">
+                      {summary.activeCount} aktif
+                    </span>
+                  </div>
+                  <div className="mt-3 flex h-[6px] overflow-hidden rounded-full bg-[var(--well)]">
+                    <div
+                      className="bg-[var(--slate-mineral)] transition-all duration-300"
+                      style={{ width: `${lmSplitPct}%` }}
+                    />
+                    <div
+                      className="bg-[var(--basalt)] transition-all duration-300"
+                      style={{
+                        width: `${totalForSplit > 0 ? 100 - lmSplitPct : 0}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-3">
+                    <div>
+                      <p className="flex items-center gap-1.5 text-[12px] text-[var(--ink-muted)]">
+                        <span className="h-2 w-2 rounded-full bg-[var(--slate-mineral)]" />
+                        Logam Mulia ({summary.lmCount})
+                      </p>
+                      <p
+                        className={`tnum mt-0.5 text-[14px] font-medium ${privacyBlur}`}
+                      >
+                        {formatIdr(Math.round(summary.lmBuybackIdr))}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="flex items-center justify-end gap-1.5 text-[12px] text-[var(--ink-muted)]">
+                        Perhiasan ({summary.jewelryCount})
+                        <span className="h-2 w-2 rounded-full bg-[var(--basalt)]" />
+                      </p>
+                      <p
+                        className={`tnum mt-0.5 text-[14px] font-medium ${privacyBlur}`}
+                      >
+                        {formatIdr(Math.round(summary.jewelryBuybackIdr))}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+              </>
+            )}
+
+            <section className="mineral-group p-4">
+              <div className="flex items-baseline justify-between">
+                <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
+                  Zakat Emas
+                </h2>
+                <span className="text-[12px] font-medium text-[var(--slate-mineral)]">
+                  {summary.zakat.meetsNisab ? "Wajib Zakat" : "Belum Nisab"}
+                </span>
+              </div>
+              <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                Nisab 85 g murni, haul 1 tahun, tarif 2,5%.
+                {valuationSettings.zakatExcludeDailyWear
+                  ? " Pemakaian harian dikecualikan."
+                  : " Pemakaian harian dihitung."}
+              </p>
+              <div className="tnum mt-3 flex items-center justify-between text-[12px]">
+                <span className="text-[var(--ink-secondary)]">
+                  {formatGrams(summary.zakat.eligiblePureGrams)} / 85 g
+                </span>
+                <span className="font-medium text-[var(--ink)]">
+                  {Math.min(100, summary.zakat.nisabProgressPct).toFixed(0)}%
+                </span>
+              </div>
+              <div className="mt-1.5 h-[6px] w-full overflow-hidden rounded-full bg-[var(--well)]">
+                <div
+                  className="h-full rounded-full bg-[var(--slate-mineral)] transition-all duration-300"
+                  style={{
+                    width: `${Math.min(100, summary.zakat.nisabProgressPct)}%`,
+                  }}
+                />
+              </div>
+              {summary.zakat.meetsNisab && (
+                <p
+                  className={`tnum mt-2.5 text-[13px] font-medium text-[var(--ink)] ${privacyBlur}`}
+                >
+                  Estimasi: {formatGrams(summary.zakat.zakatDueGrams)} (
+                  {formatIdr(Math.round(summary.zakat.zakatDueIdr))})
+                </p>
+              )}
+            </section>
+
+            {summary.realizedPnlIdr !== 0 && (
+              <section className="mineral-group flex items-center justify-between px-4 py-3.5">
+                <span className="text-[14px] text-[var(--ink-secondary)]">
+                  Realisasi Aset Keluar
+                </span>
+                <span
+                  className={`tnum text-[14px] font-semibold ${privacyBlur} ${
+                    summary.realizedPnlIdr >= 0
+                      ? "text-[var(--malachite)]"
+                      : "text-[var(--hematite)]"
+                  }`}
+                >
+                  {summary.realizedPnlIdr >= 0 ? "+" : ""}
+                  {formatIdr(Math.round(summary.realizedPnlIdr))}
+                </span>
+              </section>
+            )}
+          </div>
+        ) : tab === "vault" ? (
+          <div className="animate-view space-y-3.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari nama, merek, atau no. surat"
+                className="mineral-input pl-10"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="segmented-track flex-1 grid-cols-3">
+                {(
+                  [
+                    ["all", "Semua"],
+                    ["logam_mulia", "LM"],
+                    ["perhiasan", "Perhiasan"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    data-active={categoryFilter === value}
+                    onClick={() => setCategoryFilter(value)}
+                    className="segmented-item"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <select
+                value={statusFilter}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as StatusFilter)
+                }
+                className="mineral-select h-[38px] rounded-[11px] bg-[var(--well)] pl-3 pr-8 text-[12px] font-medium text-[var(--ink-secondary)] outline-none"
+                aria-label="Filter status"
+              >
+                <option value="active">Aktif</option>
+                <option value="disposed">Keluar</option>
+                <option value="all">Semua</option>
+              </select>
+            </div>
+
+            {filteredAssets.length === 0 ? (
+              <div className="mineral-group p-8 text-center">
+                <p className="text-[15px] font-medium text-[var(--ink)]">
+                  Belum ada aset
+                </p>
+                <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                  Ketuk tombol + di kanan atas untuk mencatat aset emas baru.
+                </p>
+              </div>
+            ) : (
+              <ul className="mineral-group overflow-hidden">
+                {filteredAssets.map((asset, index) => {
+                  const valueIdr = asset.disposal
+                    ? asset.disposal.salePriceIdr
+                    : estimateAssetBuybackIdr(
+                        asset,
+                        snapshots,
+                        summary.ref24kBuybackIdr,
+                        valuationSettings,
+                      );
+                  const hasReceiptDoc = asset.documents.some(
+                    (doc) => doc.doc_type === "receipt",
+                  );
+                  const needsReceipt =
+                    asset.details.hasReceipt && !hasReceiptDoc;
+
+                  return (
+                    <li key={asset.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAssetId(asset.id)}
+                        className="ios-press flex w-full items-center justify-between px-4 py-3.5 text-left hover:bg-[var(--surface-subtle)]"
+                      >
+                        <div className="min-w-0 pr-3">
+                          <p className="truncate text-[16px] font-medium tracking-[-0.015em] text-[var(--ink)]">
+                            {asset.name}
+                          </p>
+                          <p className="tnum mt-0.5 text-[13px] text-[var(--ink-muted)]">
+                            {asset.category === "logam_mulia" &&
+                            asset.details.brand
+                              ? BRAND_LABELS[asset.details.brand]
+                              : `${asset.details.karatLabel ?? `${asset.details.purityPct}%`}`}
+                            {" · "}
+                            {formatGrams(asset.details.netGoldWeightG)}
+                            {" · "}
+                            {STATUS_LABELS[asset.status]}
+                          </p>
+                          {(hasReceiptDoc || needsReceipt) && (
+                            <p
+                              className={`mt-1 flex items-center gap-1.5 text-[12px] ${
+                                hasReceiptDoc
+                                  ? "text-[var(--malachite)]"
+                                  : "text-[var(--hematite)]"
+                              }`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  hasReceiptDoc
+                                    ? "bg-[var(--malachite)]"
+                                    : "bg-[var(--hematite)]"
+                                }`}
+                              />
+                              {hasReceiptDoc
+                                ? "Surat tersimpan"
+                                : "Surat belum diunggah"}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="text-right">
+                            <p
+                              className={`tnum text-[15px] font-medium text-[var(--ink)] ${privacyBlur}`}
+                            >
+                              {formatIdr(Math.round(valueIdr))}
+                            </p>
+                            <p className="tnum mt-0.5 text-[12px] text-[var(--ink-tertiary)]">
+                              {asset.documents.length} arsip
+                            </p>
+                          </div>
+                          <ChevronRight className="h-4 w-4 text-[var(--ink-tertiary)]" />
+                        </div>
+                      </button>
+                      {index < filteredAssets.length - 1 && (
+                        <div className="ml-4 h-px bg-[var(--sep)]" />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ) : tab === "prices" && profile ? (
+          <PricesView
+            profile={profile}
+            snapshots={snapshots}
+            syncing={syncingPrices}
+            syncMessage={syncMessage}
+            onSyncPrices={handleSyncPrices}
+            onSaveManualPrice={(val) =>
+              handleUpdateProfile({ manual_24k_buyback_idr: val })
+            }
+          />
+        ) : tab === "settings" && profile ? (
+          <SettingsView
+            profile={profile}
+            locations={locations}
+            onUpdateProfile={handleUpdateProfile}
+            onAddLocation={async (name, note) => {
+              await createStorageLocation(session.user.id, name, note);
+              await loadWorkspace(session.user.id);
+            }}
+            onDeleteLocation={async (id) => {
+              await deleteStorageLocation(id);
+              await loadWorkspace(session.user.id);
+            }}
+            onSignOut={async () => {
+              await supabase?.auth.signOut();
+            }}
+          />
+        ) : null}
+      </main>
+
+      {/* Native iOS frosted glass tab bar */}
+      <nav className="tab-glass fixed bottom-0 left-0 right-0 z-20 pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto grid max-w-md grid-cols-4">
+          {(
+            [
+              ["home", "Beranda", Home],
+              ["vault", "Brankas", Vault],
+              ["prices", "Harga", TrendingUp],
+              ["settings", "Setelan", Settings],
+            ] as const
+          ).map(([key, label, Icon]) => {
+            const active = tab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTab(key)}
+                className={`ios-press flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
+                  active ? "text-[var(--accent)]" : "text-[var(--ink-muted)]"
+                }`}
+              >
+                <Icon
+                  className="h-[21px] w-[21px]"
+                  strokeWidth={active ? 2.15 : 1.65}
+                />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {showForm && (
+        <AssetFormModal
+          initial={editingAsset}
+          defaultCategory={formDefaultCategory}
+          locations={locations}
+          snapshots={snapshots}
+          ref24kBuybackIdr={summary.ref24kBuybackIdr}
+          settings={valuationSettings}
+          onClose={() => {
+            setShowForm(false);
+            setEditingAsset(null);
+          }}
+          onSave={handleSaveAsset}
+        />
+      )}
+
+      {selectedAsset && (
+        <AssetDetailModal
+          userId={session.user.id}
+          asset={selectedAsset}
+          explanation={explainAssetValuation({
+            category: selectedAsset.category,
+            brand: selectedAsset.details.brand,
+            purityPct: selectedAsset.details.purityPct,
+            grossWeightG: selectedAsset.details.grossWeightG,
+            netGoldWeightG: selectedAsset.details.netGoldWeightG,
+            hasReceipt: selectedAsset.details.hasReceipt,
+            buybackBasis: selectedAsset.details.buybackBasis,
+            purchasePriceIdr: selectedAsset.purchasePriceIdr,
+            shopBuybackCutPct: selectedAsset.details.shopBuybackCutPct,
+            shopBuybackCutIdr: selectedAsset.details.shopBuybackCutIdr,
+            snapshots,
+            ref24kBuybackIdr: summary.ref24kBuybackIdr,
+            settings: valuationSettings,
+          })}
+          locations={locations}
+          privacyBlur={privacyBlur}
+          onClose={() => setSelectedAssetId(null)}
+          onEdit={() => {
+            setEditingAsset(selectedAsset);
+            setSelectedAssetId(null);
+            setShowForm(true);
+          }}
+          onDelete={() => handleDeleteAsset(selectedAsset)}
+          onDispose={(input) => handleDisposeAsset(selectedAsset.id, input)}
+          onDocumentsChanged={() => loadWorkspace(session.user.id)}
+        />
+      )}
+    </div>
+  );
+}

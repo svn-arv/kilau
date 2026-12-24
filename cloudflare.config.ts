@@ -1,0 +1,24 @@
+import { bindings, defineConfig, triggers } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "karatku",
+    compatibilityDate: "2026-12-22",
+    entrypoint: "./src/worker/index.ts",
+    assets: {
+      notFoundHandling: "single-page-application",
+    },
+    domains: ["karatku.my.id"],
+    env: {
+      SUPABASE_URL: bindings.text("https://lmvkkpvennxzyuufbpkh.supabase.co"),
+      SUPABASE_SECRET_KEY: bindings.secret(),
+    },
+    observability: {
+      enabled: true,
+      traces: {
+        enabled: true,
+      },
+    },
+    triggers: [triggers.scheduled({ schedule: "0 2 * * *" })],
+  },
+});
