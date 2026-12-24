@@ -289,36 +289,45 @@ export type Database = {
       users: {
         Row: {
           created_at: string
+          default_jewelry_cut_idr: number | null
           default_jewelry_cut_pct: number
+          default_no_receipt_cut_idr: number | null
           default_no_receipt_cut_pct: number
           email: string
           id: string
           manual_24k_buyback_idr: number | null
           preferred_currency: string
           privacy_mode_default: boolean
+          zakat_enabled: boolean
           zakat_exclude_daily_wear: boolean
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          default_jewelry_cut_idr?: number | null
           default_jewelry_cut_pct?: number
+          default_no_receipt_cut_idr?: number | null
           default_no_receipt_cut_pct?: number
           email: string
           id: string
           manual_24k_buyback_idr?: number | null
           preferred_currency?: string
           privacy_mode_default?: boolean
+          zakat_enabled?: boolean
           zakat_exclude_daily_wear?: boolean
         }
         Update: {
           created_at?: string
+          default_jewelry_cut_idr?: number | null
           default_jewelry_cut_pct?: number
+          default_no_receipt_cut_idr?: number | null
           default_no_receipt_cut_pct?: number
           email?: string
           id?: string
           manual_24k_buyback_idr?: number | null
           preferred_currency?: string
           privacy_mode_default?: boolean
+          zakat_enabled?: boolean
           zakat_exclude_daily_wear?: boolean
         }
         Relationships: []

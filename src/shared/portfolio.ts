@@ -25,7 +25,9 @@ export type DisposalType = "sold" | "gifted" | "lost";
 
 export interface ValuationSettings {
   defaultJewelryCutPct: number;
+  defaultJewelryCutIdr?: number | null;
   defaultNoReceiptCutPct: number;
+  defaultNoReceiptCutIdr?: number | null;
   zakatExcludeDailyWear: boolean;
   manual24kBuybackIdr: number | null;
 }
@@ -138,7 +140,9 @@ export function estimateAssetBuybackIdr(
     shopBuybackCutPct: details.shopBuybackCutPct,
     shopBuybackCutIdr: details.shopBuybackCutIdr,
     defaultReceiptCutPct: settings.defaultJewelryCutPct,
+    defaultReceiptCutIdr: settings.defaultJewelryCutIdr,
     defaultNoReceiptCutPct: settings.defaultNoReceiptCutPct,
+    defaultNoReceiptCutIdr: settings.defaultNoReceiptCutIdr,
   }).estimatedBuybackIdr;
 }
 
@@ -465,7 +469,9 @@ export function explainAssetValuation(input: {
     shopBuybackCutPct: input.shopBuybackCutPct,
     shopBuybackCutIdr: input.shopBuybackCutIdr,
     defaultReceiptCutPct: input.settings.defaultJewelryCutPct,
+    defaultReceiptCutIdr: input.settings.defaultJewelryCutIdr,
     defaultNoReceiptCutPct: input.settings.defaultNoReceiptCutPct,
+    defaultNoReceiptCutIdr: input.settings.defaultNoReceiptCutIdr,
   });
 
   const isInvoice =

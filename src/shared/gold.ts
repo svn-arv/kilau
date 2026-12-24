@@ -22,16 +22,26 @@ export interface GoldPriceSnapshot {
 
 const KARAT_PURITY_PCT: Record<string, number> = {
   "24K": 99.9,
+  "23K": 95.8,
   "22K": 91.6,
+  "20K": 83.3,
   "18K": 75,
   "17K": 70,
   "16K": 66.7,
+  "14K": 58.5,
+  "10K": 41.7,
   "9K": 37.5,
   "8K": 33.3,
 };
 
 export function getPurityPctForKarat(karatLabel: string): number | undefined {
   return KARAT_PURITY_PCT[karatLabel.toUpperCase()];
+}
+
+export function getKaratLabelForPurity(purityPct: number): string | undefined {
+  return Object.entries(KARAT_PURITY_PCT).find(
+    ([, pct]) => Math.abs(pct - purityPct) < 0.001,
+  )?.[0];
 }
 
 export function calculatePureGoldGrams(
@@ -97,7 +107,9 @@ export interface JewelryValuationInput {
   shopBuybackCutPct?: number | null;
   shopBuybackCutIdr?: number | null;
   defaultReceiptCutPct?: number;
+  defaultReceiptCutIdr?: number | null;
   defaultNoReceiptCutPct?: number;
+  defaultNoReceiptCutIdr?: number | null;
 }
 
 export interface JewelryValuationResult {
@@ -125,18 +137,30 @@ export function calculateJewelryValuation(
     ? input.purchasePriceIdr!
     : pureGrams * input.ref24kBuybackIdr;
 
-  const hasFlatCut =
-    input.hasReceipt &&
-    typeof input.shopBuybackCutIdr === "number" &&
-    input.shopBuybackCutIdr >= 0;
+  let flatCutIdr: number | null = null;
+  if (input.hasReceipt) {
+    if (typeof input.shopBuybackCutIdr === "number" && input.shopBuybackCutIdr >= 0) {
+      flatCutIdr = input.shopBuybackCutIdr;
+    } else if (
+      (input.shopBuybackCutPct === null || input.shopBuybackCutPct === undefined) &&
+      typeof input.defaultReceiptCutIdr === "number" &&
+      input.defaultReceiptCutIdr >= 0
+    ) {
+      flatCutIdr = input.defaultReceiptCutIdr;
+    }
+  } else if (
+    typeof input.defaultNoReceiptCutIdr === "number" &&
+    input.defaultNoReceiptCutIdr >= 0
+  ) {
+    flatCutIdr = input.defaultNoReceiptCutIdr;
+  }
 
-  if (hasFlatCut) {
-    const cutIdrApplied = input.shopBuybackCutIdr!;
+  if (flatCutIdr !== null) {
     return {
       baseValueIdr,
       cutPctApplied: 0,
-      cutIdrApplied,
-      estimatedBuybackIdr: Math.max(0, baseValueIdr - cutIdrApplied),
+      cutIdrApplied: flatCutIdr,
+      estimatedBuybackIdr: Math.max(0, baseValueIdr - flatCutIdr),
     };
   }
 
