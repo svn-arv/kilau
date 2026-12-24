@@ -39,15 +39,22 @@ import {
   type UserProfile,
 } from "./lib/api";
 import {
+  buildAssetsCsv,
+  buildAssetsJson,
+  downloadTextFile,
+} from "./lib/export";
+import {
   BRAND_LABELS,
   PRICE_SOURCE_LABELS,
   STATUS_LABELS,
 } from "./lib/labels";
+import { loadStoredPinHash } from "./lib/pin";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import { AssetDetailModal } from "./components/AssetDetailModal";
 import { AssetFormModal } from "./components/AssetFormModal";
 import { AuthScreen } from "./components/AuthScreen";
 import { BrandSeal } from "./components/BrandSeal";
+import { PinLockScreen } from "./components/PinLockScreen";
 import { PricesView } from "./components/PricesView";
 import { SettingsView } from "./components/SettingsView";
 
@@ -87,6 +94,8 @@ export function App() {
 
   const [syncingPrices, setSyncingPrices] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [pinHash, setPinHash] = useState<string | null>(null);
+  const [pinUnlocked, setPinUnlocked] = useState(true);
 
   useEffect(() => {
     if (!supabase) return;
@@ -140,19 +149,36 @@ export function App() {
       setAssets([]);
       setLocations([]);
       setSnapshots([]);
+      setPinHash(null);
+      setPinUnlocked(true);
       return;
     }
+    const storedHash = loadStoredPinHash(session.user.id);
+    setPinHash(storedHash);
+    setPinUnlocked(!storedHash);
     void loadWorkspace(session.user.id);
   }, [session?.user.id, loadWorkspace]);
+
+  const zakatEnabled = profile?.zakat_enabled ?? true;
 
   const valuationSettings: ValuationSettings = useMemo(
     () => ({
       defaultJewelryCutPct: profile
         ? Number(profile.default_jewelry_cut_pct)
         : 10,
+      defaultJewelryCutIdr:
+        profile?.default_jewelry_cut_idr !== null &&
+        profile?.default_jewelry_cut_idr !== undefined
+          ? Number(profile.default_jewelry_cut_idr)
+          : null,
       defaultNoReceiptCutPct: profile
         ? Number(profile.default_no_receipt_cut_pct)
         : 20,
+      defaultNoReceiptCutIdr:
+        profile?.default_no_receipt_cut_idr !== null &&
+        profile?.default_no_receipt_cut_idr !== undefined
+          ? Number(profile.default_no_receipt_cut_idr)
+          : null,
       zakatExcludeDailyWear: profile?.zakat_exclude_daily_wear ?? true,
       manual24kBuybackIdr: profile?.manual_24k_buyback_idr
         ? Number(profile.manual_24k_buyback_idr)
@@ -293,6 +319,42 @@ export function App() {
     }
   }
 
+  async function handleDeleteAccount() {
+    if (!session) return;
+    const response = await fetch("/api/account", {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+      },
+    });
+    const body = (await response.json().catch(() => ({}))) as {
+      ok?: boolean;
+      message?: string;
+    };
+    if (!response.ok) {
+      throw new Error(body.message || "Gagal menghapus akun.");
+    }
+    await supabase?.auth.signOut();
+  }
+
+  function handleExportCsv() {
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadTextFile(
+      `karatku-aset-${stamp}.csv`,
+      buildAssetsCsv(assets, locations),
+      "text/csv;charset=utf-8",
+    );
+  }
+
+  function handleExportJson() {
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadTextFile(
+      `karatku-aset-${stamp}.json`,
+      buildAssetsJson(assets, locations),
+      "application/json;charset=utf-8",
+    );
+  }
+
   if (!isSupabaseConfigured) {
     return (
       <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col items-center justify-center px-6 text-center">
@@ -321,6 +383,19 @@ export function App() {
 
   if (!session) {
     return <AuthScreen />;
+  }
+
+  if (pinHash && !pinUnlocked) {
+    return (
+      <PinLockScreen
+        userId={session.user.id}
+        storedHash={pinHash}
+        onUnlock={() => setPinUnlocked(true)}
+        onSignOut={async () => {
+          await supabase?.auth.signOut();
+        }}
+      />
+    );
   }
 
   const totalForSplit = summary.lmBuybackIdr + summary.jewelryBuybackIdr;
@@ -559,46 +634,48 @@ export function App() {
               </>
             )}
 
-            <section className="mineral-group p-4">
-              <div className="flex items-baseline justify-between">
-                <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
-                  Zakat Emas
-                </h2>
-                <span className="text-[12px] font-medium text-[var(--slate-mineral)]">
-                  {summary.zakat.meetsNisab ? "Wajib Zakat" : "Belum Nisab"}
-                </span>
-              </div>
-              <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                Nisab 85 g murni, haul 1 tahun, tarif 2,5%.
-                {valuationSettings.zakatExcludeDailyWear
-                  ? " Pemakaian harian dikecualikan."
-                  : " Pemakaian harian dihitung."}
-              </p>
-              <div className="tnum mt-3 flex items-center justify-between text-[12px]">
-                <span className="text-[var(--ink-secondary)]">
-                  {formatGrams(summary.zakat.eligiblePureGrams)} / 85 g
-                </span>
-                <span className="font-medium text-[var(--ink)]">
-                  {Math.min(100, summary.zakat.nisabProgressPct).toFixed(0)}%
-                </span>
-              </div>
-              <div className="mt-1.5 h-[6px] w-full overflow-hidden rounded-full bg-[var(--well)]">
-                <div
-                  className="h-full rounded-full bg-[var(--slate-mineral)] transition-all duration-300"
-                  style={{
-                    width: `${Math.min(100, summary.zakat.nisabProgressPct)}%`,
-                  }}
-                />
-              </div>
-              {summary.zakat.meetsNisab && (
-                <p
-                  className={`tnum mt-2.5 text-[13px] font-medium text-[var(--ink)] ${privacyBlur}`}
-                >
-                  Estimasi: {formatGrams(summary.zakat.zakatDueGrams)} (
-                  {formatIdr(Math.round(summary.zakat.zakatDueIdr))})
+            {zakatEnabled && (
+              <section className="mineral-group p-4">
+                <div className="flex items-baseline justify-between">
+                  <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
+                    Zakat Emas
+                  </h2>
+                  <span className="text-[12px] font-medium text-[var(--accent)]">
+                    {summary.zakat.meetsNisab ? "Wajib Zakat" : "Belum Nisab"}
+                  </span>
+                </div>
+                <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
+                  Nisab 85 g murni, haul 1 tahun, tarif 2,5%.
+                  {valuationSettings.zakatExcludeDailyWear
+                    ? " Pemakaian harian dikecualikan."
+                    : " Pemakaian harian dihitung."}
                 </p>
-              )}
-            </section>
+                <div className="tnum mt-3 flex items-center justify-between text-[12px]">
+                  <span className="text-[var(--ink-secondary)]">
+                    {formatGrams(summary.zakat.eligiblePureGrams)} / 85 g
+                  </span>
+                  <span className="font-medium text-[var(--ink)]">
+                    {Math.min(100, summary.zakat.nisabProgressPct).toFixed(0)}%
+                  </span>
+                </div>
+                <div className="mt-1.5 h-[6px] w-full overflow-hidden rounded-full bg-[var(--well)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--slate-mineral)] transition-all duration-300"
+                    style={{
+                      width: `${Math.min(100, summary.zakat.nisabProgressPct)}%`,
+                    }}
+                  />
+                </div>
+                {summary.zakat.meetsNisab && (
+                  <p
+                    className={`tnum mt-2.5 text-[13px] font-medium text-[var(--ink)] ${privacyBlur}`}
+                  >
+                    Estimasi: {formatGrams(summary.zakat.zakatDueGrams)} (
+                    {formatIdr(Math.round(summary.zakat.zakatDueIdr))})
+                  </p>
+                )}
+              </section>
+            )}
 
             {summary.realizedPnlIdr !== 0 && (
               <section className="mineral-group flex items-center justify-between px-4 py-3.5">
@@ -770,6 +847,14 @@ export function App() {
           <SettingsView
             profile={profile}
             locations={locations}
+            hasPin={Boolean(pinHash)}
+            onPinChanged={(enabled) => {
+              const nextHash = enabled
+                ? loadStoredPinHash(session.user.id)
+                : null;
+              setPinHash(nextHash);
+              setPinUnlocked(true);
+            }}
             onUpdateProfile={handleUpdateProfile}
             onAddLocation={async (name, note) => {
               await createStorageLocation(session.user.id, name, note);
@@ -779,6 +864,9 @@ export function App() {
               await deleteStorageLocation(id);
               await loadWorkspace(session.user.id);
             }}
+            onExportJson={handleExportJson}
+            onExportCsv={handleExportCsv}
+            onDeleteAccount={handleDeleteAccount}
             onSignOut={async () => {
               await supabase?.auth.signOut();
             }}
@@ -826,6 +914,7 @@ export function App() {
           snapshots={snapshots}
           ref24kBuybackIdr={summary.ref24kBuybackIdr}
           settings={valuationSettings}
+          zakatEnabled={zakatEnabled}
           onClose={() => {
             setShowForm(false);
             setEditingAsset(null);

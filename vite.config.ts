@@ -25,8 +25,8 @@ export default defineConfig({
         short_name: "Karatku",
         description: "Brankas pencatatan logam mulia dan perhiasan emas",
         lang: "id",
-        theme_color: "#f1f3f0",
-        background_color: "#f1f3f0",
+        theme_color: "#f4f4f5",
+        background_color: "#f4f4f5",
         display: "standalone",
         icons: [
           {
@@ -34,6 +34,39 @@ export default defineConfig({
             sizes: "any",
             type: "image/svg+xml",
             purpose: "any maskable",
+          },
+        ],
+      },
+      workbox: {
+        runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/[^/]+\.supabase\.co\/rest\/v1\/.*/i,
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "supabase-rest",
+              networkTimeoutSeconds: 5,
+              expiration: {
+                maxEntries: 50,
+                maxAgeSeconds: 60 * 60 * 24 * 7,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            urlPattern: /^https:\/\/[^/]+\.supabase\.co\/storage\/v1\/object\/sign\/.*/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "supabase-receipts",
+              expiration: {
+                maxEntries: 100,
+                maxAgeSeconds: 60 * 60 * 24 * 14,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
           },
         ],
       },

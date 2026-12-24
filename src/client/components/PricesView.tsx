@@ -46,6 +46,22 @@ export function PricesView({
       ? sourceKeys
       : sourceKeys.filter((s) => s === activeSource);
 
+  const latestFetchedMs = snapshots.reduce<number>((max, row) => {
+    const ms = Date.parse(row.fetchedAt);
+    return Number.isFinite(ms) && ms > max ? ms : max;
+  }, 0);
+  const ageHours =
+    latestFetchedMs > 0 ? (Date.now() - latestFetchedMs) / 3_600_000 : null;
+  const isStale = ageHours !== null && ageHours > 24;
+  const ageLabel =
+    ageHours === null
+      ? null
+      : ageHours < 1
+        ? "baru saja"
+        : ageHours < 24
+          ? `${Math.floor(ageHours)} jam lalu`
+          : `${Math.floor(ageHours / 24)} hari lalu`;
+
   async function handleSave(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
@@ -60,10 +76,22 @@ export function PricesView({
 
   return (
     <div className="animate-view space-y-4">
-      <div className="flex items-center justify-between px-0.5">
-        <p className="text-[13px] text-[var(--ink-muted)]">
-          Sinkron harian 09:00 WIB &middot; spot XAU/IDR
-        </p>
+      <div className="flex items-center justify-between gap-2 px-0.5">
+        <div className="min-w-0">
+          <p className="text-[13px] text-[var(--ink-muted)]">
+            Sinkron harian 09:00 WIB &middot; spot XAU/IDR
+          </p>
+          {ageLabel && (
+            <p
+              className={`tnum text-[11px] ${
+                isStale ? "font-medium text-[var(--hematite)]" : "text-[var(--ink-tertiary)]"
+              }`}
+            >
+              Terakhir diperbarui {ageLabel}
+              {isStale ? " (perlu disegarkan)" : ""}
+            </p>
+          )}
+        </div>
         <button
           type="button"
           onClick={() => void onSyncPrices()}

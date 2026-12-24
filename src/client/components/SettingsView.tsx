@@ -1,47 +1,101 @@
 import { useState, type FormEvent } from "react";
-import { LogOut, Plus, Trash2 } from "lucide-react";
+import { Check, Download, Lock, LogOut, Plus, Trash2 } from "lucide-react";
 import type { StorageLocation, UserProfile } from "../lib/api";
+import { hashPin, isValidPin, saveStoredPinHash } from "../lib/pin";
+import { CurrencyInput, DecimalInput } from "./FormattedInputs";
 import { IosToggle } from "./IosToggle";
-import { DecimalInput } from "./FormattedInputs";
 
 interface SettingsViewProps {
   profile: UserProfile;
   locations: StorageLocation[];
+  hasPin: boolean;
+  onPinChanged: (hasPin: boolean) => void;
   onUpdateProfile: (patch: {
     default_jewelry_cut_pct?: number;
+    default_jewelry_cut_idr?: number | null;
     default_no_receipt_cut_pct?: number;
+    default_no_receipt_cut_idr?: number | null;
     privacy_mode_default?: boolean;
+    zakat_enabled?: boolean;
     zakat_exclude_daily_wear?: boolean;
   }) => Promise<void>;
   onAddLocation: (name: string, note: string | null) => Promise<void>;
   onDeleteLocation: (id: string) => Promise<void>;
+  onExportJson: () => void;
+  onExportCsv: () => void;
+  onDeleteAccount: () => Promise<void>;
   onSignOut: () => Promise<void>;
 }
 
 export function SettingsView({
   profile,
   locations,
+  hasPin,
+  onPinChanged,
   onUpdateProfile,
   onAddLocation,
   onDeleteLocation,
+  onExportJson,
+  onExportCsv,
+  onDeleteAccount,
   onSignOut,
 }: SettingsViewProps) {
+  const [cutMode, setCutMode] = useState<"pct" | "idr">(() =>
+    profile.default_jewelry_cut_idr !== null &&
+    profile.default_jewelry_cut_idr !== undefined
+      ? "idr"
+      : "pct",
+  );
   const [cutPct, setCutPct] = useState(Number(profile.default_jewelry_cut_pct));
+  const [cutIdr, setCutIdr] = useState<number | null>(
+    profile.default_jewelry_cut_idr === null
+      ? null
+      : Number(profile.default_jewelry_cut_idr),
+  );
+
+  const [noReceiptCutMode, setNoReceiptCutMode] = useState<"pct" | "idr">(() =>
+    profile.default_no_receipt_cut_idr !== null &&
+    profile.default_no_receipt_cut_idr !== undefined
+      ? "idr"
+      : "pct",
+  );
   const [noReceiptCutPct, setNoReceiptCutPct] = useState(
     Number(profile.default_no_receipt_cut_pct),
   );
+  const [noReceiptCutIdr, setNoReceiptCutIdr] = useState<number | null>(
+    profile.default_no_receipt_cut_idr === null
+      ? null
+      : Number(profile.default_no_receipt_cut_idr),
+  );
+
   const [locName, setLocName] = useState("");
   const [locNote, setLocNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [savedCuts, setSavedCuts] = useState(false);
+
+  const [pinInput, setPinInput] = useState("");
+  const [pinMessage, setPinMessage] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   async function handleSaveCuts(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
+    setSavedCuts(false);
+    setActionError(null);
     try {
       await onUpdateProfile({
         default_jewelry_cut_pct: cutPct,
+        default_jewelry_cut_idr: cutMode === "idr" ? cutIdr : null,
         default_no_receipt_cut_pct: noReceiptCutPct,
+        default_no_receipt_cut_idr:
+          noReceiptCutMode === "idr" ? noReceiptCutIdr : null,
       });
+      setSavedCuts(true);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Gagal menyimpan default potongan.",
+      );
     } finally {
       setSaving(false);
     }
@@ -53,6 +107,47 @@ export function SettingsView({
     await onAddLocation(locName, locNote || null);
     setLocName("");
     setLocNote("");
+  }
+
+  async function handleSavePin(event: FormEvent) {
+    event.preventDefault();
+    setPinMessage(null);
+    if (!isValidPin(pinInput)) {
+      setPinMessage("PIN harus 4 sampai 6 digit angka.");
+      return;
+    }
+    const hash = await hashPin(pinInput, profile.id);
+    saveStoredPinHash(profile.id, hash);
+    onPinChanged(true);
+    setPinInput("");
+    setPinMessage("PIN lokal disimpan di perangkat ini.");
+  }
+
+  function handleDisablePin() {
+    saveStoredPinHash(profile.id, null);
+    onPinChanged(false);
+    setPinMessage("PIN lokal dinonaktifkan.");
+  }
+
+  async function handleDeleteAccountClick() {
+    setActionError(null);
+    const confirmed = window.confirm(
+      "Hapus akun dan seluruh data aset serta lampiran secara permanen?",
+    );
+    if (!confirmed) return;
+    const typed = window.prompt('Ketik HAPUS untuk mengonfirmasi penghapusan akun:');
+    if (typed !== "HAPUS") return;
+
+    setDeleting(true);
+    try {
+      saveStoredPinHash(profile.id, null);
+      await onDeleteAccount();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Gagal menghapus akun.",
+      );
+      setDeleting(false);
+    }
   }
 
   return (
@@ -100,22 +195,161 @@ export function SettingsView({
           <div className="ml-4 h-px bg-[var(--sep)]" />
           <div className="flex min-h-[54px] items-center justify-between gap-4 px-4 py-2.5">
             <div>
-              <p className="text-[15px] text-[var(--ink)]">
-                Kecualikan Perhiasan Harian
-              </p>
+              <p className="text-[15px] text-[var(--ink)]">Fitur Zakat Emas</p>
               <p className="text-[12px] text-[var(--ink-muted)]">
-                Tidak dihitung ke nisab Zakat Emas
+                Tampilkan kartu zakat, nisab, dan opsi terkait
               </p>
             </div>
             <IosToggle
-              checked={profile.zakat_exclude_daily_wear}
-              ariaLabel="Kecualikan perhiasan harian dari Zakat Emas"
+              checked={profile.zakat_enabled}
+              ariaLabel="Tampilkan fitur Zakat dan Nisab"
               onChange={(checked) =>
-                void onUpdateProfile({ zakat_exclude_daily_wear: checked })
+                void onUpdateProfile({ zakat_enabled: checked })
               }
             />
           </div>
+          {profile.zakat_enabled && (
+            <>
+              <div className="ml-4 h-px bg-[var(--sep)]" />
+              <div className="flex min-h-[54px] items-center justify-between gap-4 px-4 py-2.5">
+                <div>
+                  <p className="text-[15px] text-[var(--ink)]">
+                    Kecualikan Perhiasan Harian
+                  </p>
+                  <p className="text-[12px] text-[var(--ink-muted)]">
+                    Tidak dihitung ke nisab Zakat Emas
+                  </p>
+                </div>
+                <IosToggle
+                  checked={profile.zakat_exclude_daily_wear}
+                  ariaLabel="Kecualikan perhiasan harian dari Zakat Emas"
+                  onChange={(checked) =>
+                    void onUpdateProfile({ zakat_exclude_daily_wear: checked })
+                  }
+                />
+              </div>
+            </>
+          )}
         </div>
+      </section>
+
+      {/* Default haircuts */}
+      <section>
+        <p className="group-label mb-1.5 px-4">Potongan Buyback Perhiasan</p>
+        <form onSubmit={handleSaveCuts} className="mineral-group space-y-3 p-4">
+          <div className="grid grid-cols-2 items-start gap-3">
+            <div>
+              <label className="group-label mb-1 block px-0.5">
+                Dengan Surat ({cutMode === "pct" ? "%" : "Rp"})
+              </label>
+              {cutMode === "pct" ? (
+                <DecimalInput
+                  value={cutPct}
+                  onChange={(val) => {
+                    setCutPct(val ?? 0);
+                    setSavedCuts(false);
+                  }}
+                  placeholder="10"
+                />
+              ) : (
+                <CurrencyInput
+                  allowEmpty
+                  value={cutIdr}
+                  onChange={(val) => {
+                    setCutIdr(val);
+                    setSavedCuts(false);
+                  }}
+                  placeholder="50.000"
+                />
+              )}
+              <div className="segmented-track mt-1.5 grid-cols-2">
+                <button
+                  type="button"
+                  data-active={cutMode === "pct"}
+                  onClick={() => {
+                    setCutMode("pct");
+                    setCutIdr(null);
+                    setSavedCuts(false);
+                  }}
+                  className="segmented-item"
+                >
+                  %
+                </button>
+                <button
+                  type="button"
+                  data-active={cutMode === "idr"}
+                  onClick={() => {
+                    setCutMode("idr");
+                    setSavedCuts(false);
+                  }}
+                  className="segmented-item"
+                >
+                  Rp
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="group-label mb-1 block px-0.5">
+                Tanpa Surat ({noReceiptCutMode === "pct" ? "%" : "Rp"})
+              </label>
+              {noReceiptCutMode === "pct" ? (
+                <DecimalInput
+                  value={noReceiptCutPct}
+                  onChange={(val) => {
+                    setNoReceiptCutPct(val ?? 0);
+                    setSavedCuts(false);
+                  }}
+                  placeholder="20"
+                />
+              ) : (
+                <CurrencyInput
+                  allowEmpty
+                  value={noReceiptCutIdr}
+                  onChange={(val) => {
+                    setNoReceiptCutIdr(val);
+                    setSavedCuts(false);
+                  }}
+                  placeholder="150.000"
+                />
+              )}
+              <div className="segmented-track mt-1.5 grid-cols-2">
+                <button
+                  type="button"
+                  data-active={noReceiptCutMode === "pct"}
+                  onClick={() => {
+                    setNoReceiptCutMode("pct");
+                    setNoReceiptCutIdr(null);
+                    setSavedCuts(false);
+                  }}
+                  className="segmented-item"
+                >
+                  %
+                </button>
+                <button
+                  type="button"
+                  data-active={noReceiptCutMode === "idr"}
+                  onClick={() => {
+                    setNoReceiptCutMode("idr");
+                    setSavedCuts(false);
+                  }}
+                  className="segmented-item"
+                >
+                  Rp
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="btn-secondary flex w-full items-center justify-center gap-1.5 text-[14px]"
+          >
+            {savedCuts ? <Check className="h-4 w-4 text-[var(--malachite)]" /> : null}
+            {saving ? "Menyimpan..." : savedCuts ? "Tersimpan" : "Simpan Default"}
+          </button>
+        </form>
       </section>
 
       {/* Storage Locations */}
@@ -183,40 +417,87 @@ export function SettingsView({
         </p>
       </section>
 
-      {/* Default haircuts */}
+      {/* Local PIN lock */}
       <section>
-        <p className="group-label mb-1.5 px-4">Potongan Buyback Perhiasan</p>
-        <form onSubmit={handleSaveCuts} className="mineral-group space-y-3 p-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="group-label mb-1 block px-0.5">
-                Dengan Surat (%)
-              </label>
-              <DecimalInput
-                value={cutPct}
-                onChange={(val) => setCutPct(val ?? 0)}
-                placeholder="10"
-              />
+        <p className="group-label mb-1.5 px-4">Keamanan Perangkat</p>
+        <div className="mineral-group space-y-2.5 p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Lock className="h-4 w-4 text-[var(--accent)]" />
+              <span className="text-[14px] font-medium text-[var(--ink)]">
+                PIN Lokal {hasPin ? "(Aktif)" : "(Nonaktif)"}
+              </span>
             </div>
-            <div>
-              <label className="group-label mb-1 block px-0.5">
-                Tanpa Surat (%)
-              </label>
-              <DecimalInput
-                value={noReceiptCutPct}
-                onChange={(val) => setNoReceiptCutPct(val ?? 0)}
-                placeholder="20"
-              />
-            </div>
+            {hasPin && (
+              <button
+                type="button"
+                onClick={handleDisablePin}
+                className="text-[12px] font-medium text-[var(--hematite)]"
+              >
+                Nonaktifkan
+              </button>
+            )}
+          </div>
+          <form onSubmit={handleSavePin} className="flex gap-2">
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={pinInput}
+              onChange={(e) =>
+                setPinInput(e.target.value.replace(/\D/g, "").slice(0, 6))
+              }
+              placeholder={hasPin ? "PIN baru (4-6 digit)" : "Buat PIN (4-6 digit)"}
+              className="mineral-input tnum min-w-0 flex-1"
+            />
+            <button
+              type="submit"
+              className="btn-secondary shrink-0 rounded-[12px] px-4 text-[14px]"
+            >
+              Simpan
+            </button>
+          </form>
+          {pinMessage && (
+            <p className="text-[12px] text-[var(--ink-muted)]">{pinMessage}</p>
+          )}
+        </div>
+      </section>
+
+      {/* Data Export & Account Deletion */}
+      <section>
+        <p className="group-label mb-1.5 px-4">Data &amp; Privasi</p>
+        <div className="mineral-group space-y-2.5 p-4">
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={onExportCsv}
+              className="btn-secondary flex items-center justify-center gap-1.5 text-[14px]"
+            >
+              <Download className="h-4 w-4" />
+              Ekspor CSV
+            </button>
+            <button
+              type="button"
+              onClick={onExportJson}
+              className="btn-secondary flex items-center justify-center gap-1.5 text-[14px]"
+            >
+              <Download className="h-4 w-4" />
+              Ekspor JSON
+            </button>
           </div>
           <button
-            type="submit"
-            disabled={saving}
-            className="btn-secondary w-full text-[14px]"
+            type="button"
+            disabled={deleting}
+            onClick={() => void handleDeleteAccountClick()}
+            className="ios-press flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[14px] bg-[var(--hematite-bg)] text-[14px] font-medium text-[var(--hematite)] disabled:opacity-50"
           >
-            {saving ? "Menyimpan..." : "Simpan Default"}
+            <Trash2 className="h-4 w-4" />
+            {deleting ? "Menghapus akun..." : "Hapus Akun Permanen"}
           </button>
-        </form>
+          {actionError && (
+            <p className="text-[12px] text-[var(--hematite)]">{actionError}</p>
+          )}
+        </div>
       </section>
 
       {/* Native iOS app version footer */}

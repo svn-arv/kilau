@@ -26,6 +26,15 @@ export const JEWELRY_TYPE_OPTIONS: { value: JewelryType; label: string }[] = [
   { value: "lainnya", label: "Lainnya" },
 ];
 
+export const JEWELRY_TYPE_LABELS: Record<JewelryType, string> = {
+  cincin: "Cincin",
+  kalung: "Kalung",
+  gelang: "Gelang",
+  anting: "Anting",
+  liontin: "Liontin",
+  lainnya: "Lainnya",
+};
+
 export const GOLD_COLOR_OPTIONS: { value: GoldColor; label: string; swatch: string }[] = [
   { value: "kuning", label: "Emas Kuning", swatch: "#C9A45C" },
   { value: "putih", label: "Emas Putih", swatch: "#D6D3CE" },
@@ -42,10 +51,14 @@ export const GOLD_COLOR_LABELS: Record<GoldColor, string> = {
 
 export const KARAT_OPTIONS = [
   "24K",
+  "23K",
   "22K",
+  "20K",
   "18K",
   "17K",
   "16K",
+  "14K",
+  "10K",
   "9K",
   "8K",
   "Custom",

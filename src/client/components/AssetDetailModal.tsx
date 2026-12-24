@@ -34,6 +34,7 @@ import {
   DOC_TYPE_LABELS,
   GOLD_COLOR_LABELS,
   GOLD_COLOR_OPTIONS,
+  JEWELRY_TYPE_LABELS,
   STATUS_LABELS,
 } from "../lib/labels";
 import { CurrencyInput } from "./FormattedInputs";
@@ -438,6 +439,37 @@ export function AssetDetailModal({
                   </div>
                 </>
               )}
+              {asset.category === "logam_mulia" && asset.details.series && (
+                <>
+                  <div className="ml-4 h-px bg-[var(--sep)]" />
+                  <div className="flex items-center justify-between px-4 py-3">
+                    <dt className="text-[var(--ink-muted)]">Seri</dt>
+                    <dd className="text-[var(--ink)]">{asset.details.series}</dd>
+                  </div>
+                </>
+              )}
+              {asset.category === "logam_mulia" && asset.details.productionYear && (
+                <>
+                  <div className="ml-4 h-px bg-[var(--sep)]" />
+                  <div className="flex items-center justify-between px-4 py-3">
+                    <dt className="text-[var(--ink-muted)]">Tahun cetak</dt>
+                    <dd className="tnum text-[var(--ink)]">
+                      {asset.details.productionYear}
+                    </dd>
+                  </div>
+                </>
+              )}
+              {asset.category === "logam_mulia" && (
+                <>
+                  <div className="ml-4 h-px bg-[var(--sep)]" />
+                  <div className="flex items-center justify-between px-4 py-3">
+                    <dt className="text-[var(--ink-muted)]">Kemasan</dt>
+                    <dd className="text-[var(--ink)]">
+                      {asset.details.packagingIntact ? "Utuh" : "Terbuka"}
+                    </dd>
+                  </div>
+                </>
+              )}
               {asset.details.serialNumber && (
                 <>
                   <div className="ml-4 h-px bg-[var(--sep)]" />
@@ -445,6 +477,17 @@ export function AssetDetailModal({
                     <dt className="text-[var(--ink-muted)]">No. seri</dt>
                     <dd className="font-mono-code text-[13px] text-[var(--ink)]">
                       {asset.details.serialNumber}
+                    </dd>
+                  </div>
+                </>
+              )}
+              {asset.category === "perhiasan" && asset.details.jewelryType && (
+                <>
+                  <div className="ml-4 h-px bg-[var(--sep)]" />
+                  <div className="flex items-center justify-between px-4 py-3">
+                    <dt className="text-[var(--ink-muted)]">Jenis</dt>
+                    <dd className="text-[var(--ink)]">
+                      {JEWELRY_TYPE_LABELS[asset.details.jewelryType]}
                     </dd>
                   </div>
                 </>

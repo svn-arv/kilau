@@ -28,10 +28,10 @@ export function BrandSeal({ size = "md" }: BrandSealProps) {
         />
         <path
           d="M4.5 8.6H19.5M12 3.5L9.5 8.6L12 20.5L14.5 8.6L12 3.5Z"
-          stroke="#c9bfa8"
+          stroke="#e4b4ad"
           strokeWidth="1.05"
           strokeLinejoin="round"
-          strokeOpacity="0.8"
+          strokeOpacity="0.85"
         />
       </svg>
     </div>

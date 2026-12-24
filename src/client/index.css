@@ -1,33 +1,33 @@
 @import "tailwindcss";
 
 :root {
-  /* Mineral alabaster, deep malachite-emerald accent, warm bronze titanium & basalt */
-  --ground: #f1f3f0;
-  --ground-translucent: rgba(241, 243, 240, 0.84);
-  --bar-translucent: rgba(248, 249, 247, 0.88);
+  /* Neutral zinc base, deep rose gold accent, brushed rose gold highlight & charcoal */
+  --ground: #f4f4f5;
+  --ground-translucent: rgba(244, 244, 245, 0.84);
+  --bar-translucent: rgba(250, 250, 251, 0.88);
   --surface: #ffffff;
-  --surface-subtle: #f6f8f6;
-  --well: #e6eae6;
-  --well-hover: #dce2dc;
+  --surface-subtle: #f7f7f8;
+  --well: #eae9ec;
+  --well-hover: #e1dfe3;
 
-  --basalt: #14221d;
-  --basalt-soft: #1d322b;
-  --accent: #1f5c49;
-  --accent-soft: #e7f1ed;
-  --slate-mineral: #1f5c49;
-  --titanium-warm: #cbb486;
-  --titanium-muted: #9aa7a2;
+  --basalt: #1f1b1c;
+  --basalt-soft: #2e2829;
+  --accent: #944b56;
+  --accent-soft: #f7edf0;
+  --slate-mineral: #b76e79;
+  --titanium-warm: #e4b4ad;
+  --titanium-muted: #aba3a5;
 
-  --ink: #161b19;
-  --ink-secondary: #434d49;
-  --ink-muted: #6c7672;
-  --ink-tertiary: #959e9a;
+  --ink: #18181b;
+  --ink-secondary: #43434a;
+  --ink-muted: #66666f;
+  --ink-tertiary: #8e8e97;
 
-  --sep: rgba(20, 34, 29, 0.08);
-  --sep-strong: rgba(20, 34, 29, 0.14);
+  --sep: rgba(24, 24, 27, 0.08);
+  --sep-strong: rgba(24, 24, 27, 0.14);
 
-  --malachite: #1f5c49;
-  --malachite-bg: #e7f1ed;
+  --malachite: #1f6a4f;
+  --malachite-bg: #eaf3ef;
   --malachite-dark: #7edab2;
 
   --hematite: #ab3b33;
@@ -58,11 +58,11 @@
   body {
     min-height: 100dvh;
     background-color: var(--ground);
-    /* Subtle geometric guilloche diamond facet pattern + soft malachite mineral wash */
+    /* Subtle geometric guilloche diamond facet pattern + soft rose gold wash */
     background-image:
-      radial-gradient(ellipse 85% 45% at 50% -10%, rgba(31, 92, 73, 0.11), transparent 62%),
-      radial-gradient(circle at 95% 88%, rgba(203, 180, 134, 0.12), transparent 46%),
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 0L56 28L28 56L0 28Z' fill='none' stroke='%231f5c49' stroke-width='0.6' stroke-opacity='0.065'/%3E%3Cpath d='M28 12L44 28L28 44L12 28Z' fill='none' stroke='%23cbb486' stroke-width='0.5' stroke-opacity='0.07'/%3E%3Ccircle cx='28' cy='28' r='1.1' fill='%231f5c49' fill-opacity='0.075'/%3E%3C/svg%3E");
+      radial-gradient(ellipse 85% 45% at 50% -10%, rgba(183, 110, 121, 0.12), transparent 62%),
+      radial-gradient(circle at 95% 88%, rgba(228, 180, 173, 0.14), transparent 46%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 0L56 28L28 56L0 28Z' fill='none' stroke='%23b76e79' stroke-width='0.6' stroke-opacity='0.065'/%3E%3Cpath d='M28 12L44 28L28 44L12 28Z' fill='none' stroke='%23e4b4ad' stroke-width='0.5' stroke-opacity='0.08'/%3E%3Ccircle cx='28' cy='28' r='1.1' fill='%23b76e79' fill-opacity='0.08'/%3E%3C/svg%3E");
     background-attachment: fixed;
     overflow-x: hidden;
   }
@@ -86,17 +86,17 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Deep emerald-basalt brushed titanium hero card */
+  /* Charcoal obsidian hero card with brushed rose gold sheen */
   .titanium-card {
     position: relative;
     overflow: hidden;
-    background: linear-gradient(148deg, #214036 0%, #14221d 54%, #0f1915 100%);
-    color: #f4f6f4;
-    border: 1px solid rgba(203, 180, 134, 0.22);
+    background: linear-gradient(148deg, #2c2426 0%, #1b1718 54%, #121011 100%);
+    color: #f4f4f5;
+    border: 1px solid rgba(228, 180, 173, 0.24);
     box-shadow:
-      0 1px 2px rgba(15, 25, 21, 0.1),
-      0 18px 38px -18px rgba(15, 25, 21, 0.5),
-      inset 0 1px 0 rgba(255, 255, 255, 0.13);
+      0 1px 2px rgba(18, 16, 17, 0.12),
+      0 18px 38px -18px rgba(18, 16, 17, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
   }
 
   .titanium-card::before {
@@ -106,11 +106,11 @@
     background-image:
       linear-gradient(
         118deg,
-        rgba(203, 180, 134, 0.12) 0%,
+        rgba(228, 180, 173, 0.13) 0%,
         rgba(255, 255, 255, 0) 44%,
-        rgba(126, 218, 178, 0.06) 100%
+        rgba(183, 110, 121, 0.09) 100%
       ),
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M20 0L40 20L20 40L0 20Z' fill='none' stroke='%23cbb486' stroke-width='0.5' stroke-opacity='0.09'/%3E%3C/svg%3E");
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M20 0L40 20L20 40L0 20Z' fill='none' stroke='%23e4b4ad' stroke-width='0.5' stroke-opacity='0.09'/%3E%3C/svg%3E");
     pointer-events: none;
   }
 
@@ -119,8 +119,8 @@
     border: 1px solid var(--sep);
     border-radius: 18px;
     box-shadow:
-      0 1px 2px rgba(20, 34, 29, 0.03),
-      0 10px 26px -20px rgba(20, 34, 29, 0.16);
+      0 1px 2px rgba(24, 24, 27, 0.03),
+      0 10px 26px -20px rgba(24, 24, 27, 0.16);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
   }
@@ -160,8 +160,8 @@
 
   .mineral-input:focus {
     background-color: var(--surface);
-    border-color: rgba(31, 92, 73, 0.52);
-    box-shadow: 0 0 0 3px rgba(31, 92, 73, 0.14);
+    border-color: rgba(148, 75, 86, 0.52);
+    box-shadow: 0 0 0 3px rgba(183, 110, 121, 0.18);
   }
 
   /* Consistent custom chevron spacing for all select dropdowns */
@@ -170,7 +170,7 @@
     appearance: none;
     -webkit-appearance: none;
     padding-right: 2.25rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236c7672' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2366666f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.7rem center;
     background-size: 15px 15px;
@@ -179,7 +179,7 @@
   .btn-primary {
     min-height: 46px;
     background-color: var(--basalt);
-    color: #f4f6f4;
+    color: #f4f4f5;
     border: 1px solid var(--basalt);
     border-radius: 14px;
     font-weight: 500;
@@ -224,14 +224,14 @@
     min-height: 44px;
     background-color: var(--accent-soft);
     color: var(--accent);
-    border: 1px solid rgba(31, 92, 73, 0.18);
+    border: 1px solid rgba(148, 75, 86, 0.2);
     border-radius: 14px;
     font-weight: 500;
     transition: transform 120ms ease, background-color 140ms ease;
   }
 
   .btn-tinted:hover:not(:disabled) {
-    background-color: #dcebe5;
+    background-color: #efdee3;
   }
 
   .btn-tinted:active:not(:disabled) {
@@ -259,8 +259,8 @@
     background-color: var(--surface);
     color: var(--accent);
     box-shadow:
-      0 1px 2px rgba(20, 34, 29, 0.08),
-      0 2px 6px rgba(20, 34, 29, 0.05);
+      0 1px 2px rgba(24, 24, 27, 0.08),
+      0 2px 6px rgba(24, 24, 27, 0.05);
   }
 
   .ios-press {

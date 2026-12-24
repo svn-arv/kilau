@@ -3,6 +3,7 @@ import { Camera, FileText, Paperclip, Trash2 } from "lucide-react";
 import {
   formatGrams,
   formatIdr,
+  getKaratLabelForPurity,
   getPurityPctForKarat,
   type BuybackBasis,
   type GoldBrand,
@@ -43,9 +44,12 @@ interface AssetFormModalProps {
   snapshots: PriceSnapshotRow[];
   ref24kBuybackIdr: number;
   settings: ValuationSettings;
+  zakatEnabled?: boolean;
   onClose: () => void;
   onSave: (input: AssetFormInput) => Promise<void>;
 }
+
+const KARAT_PRESETS = KARAT_OPTIONS.filter((k) => k !== "Custom");
 
 const LM_SERIES_PRESETS = [
   "CertiCard / CertiEye",
@@ -139,12 +143,23 @@ export function AssetFormModal({
   snapshots,
   ref24kBuybackIdr,
   settings,
+  zakatEnabled = true,
   onClose,
   onSave,
 }: AssetFormModalProps) {
-  const [form, setForm] = useState<AssetFormInput>(() =>
-    buildInitialState(initial, defaultCategory),
+  const [initialSnapshot] = useState<string>(() =>
+    JSON.stringify(buildInitialState(initial, defaultCategory)),
   );
+  const [form, setForm] = useState<AssetFormInput>(() =>
+    JSON.parse(initialSnapshot) as AssetFormInput,
+  );
+  const [kadarMode, setKadarMode] = useState<"pct" | "karat">(() => {
+    if (!initial) return "karat";
+    const label = initial.details.karatLabel;
+    return label && label !== "Custom" && getPurityPctForKarat(label) !== undefined
+      ? "karat"
+      : "pct";
+  });
   const [cutMode, setCutMode] = useState<"pct" | "idr">(() =>
     initial?.details.shopBuybackCutIdr !== null &&
     initial?.details.shopBuybackCutIdr !== undefined
@@ -155,6 +170,18 @@ export function AssetFormModal({
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isDirty =
+    pendingDocs.length > 0 || JSON.stringify(form) !== initialSnapshot;
+
+  function handleRequestClose() {
+    if (
+      isDirty &&
+      !window.confirm("Buang perubahan yang belum disimpan?")
+    ) {
+      return;
+    }
+    onClose();
+  }
 
   useEffect(() => {
     return () => {
@@ -216,6 +243,16 @@ export function AssetFormModal({
       karatLabel: karat,
       purityPct: mapped ?? prev.purityPct,
     }));
+  }
+
+  function handleKadarModeChange(nextMode: "pct" | "karat") {
+    setKadarMode(nextMode);
+    if (nextMode === "karat") {
+      setForm((prev) => {
+        const matched = getKaratLabelForPurity(prev.purityPct);
+        return matched ? { ...prev, karatLabel: matched } : prev;
+      });
+    }
   }
 
   function handleCutModeChange(nextMode: "pct" | "idr") {
@@ -290,7 +327,7 @@ export function AssetFormModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-[2px] sm:items-center sm:p-4"
-      onClick={onClose}
+      onClick={handleRequestClose}
     >
       <div
         className="animate-sheet sheet-scroll flex max-h-[93dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[26px] bg-[var(--ground)] shadow-2xl sm:rounded-[24px]"
@@ -301,7 +338,7 @@ export function AssetFormModal({
           <div className="flex items-center justify-between">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleRequestClose}
               className="ios-press min-w-[56px] text-left text-[16px] text-[var(--ink-secondary)]"
             >
               Batal
@@ -695,18 +732,20 @@ export function AssetFormModal({
                     </div>
                     <div>
                       <label className="group-label mb-1 block px-0.5">
-                        Karat
+                        Status
                       </label>
                       <select
-                        value={form.karatLabel ?? "18K"}
-                        onChange={(e) => handleKaratChange(e.target.value)}
+                        value={form.status}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            status: e.target.value as AssetStatus,
+                          })
+                        }
                         className="mineral-input"
                       >
-                        {KARAT_OPTIONS.map((k) => (
-                          <option key={k} value={k}>
-                            {k}
-                          </option>
-                        ))}
+                        <option value="owned">Dimiliki</option>
+                        <option value="pawned">Digadai</option>
                       </select>
                     </div>
                   </div>
@@ -778,49 +817,79 @@ export function AssetFormModal({
                     </p>
                   </div>
 
-                  {/* Purity & Potongan Toko (% or Rp) */}
-                  <div className="grid grid-cols-2 gap-3">
+                  {/* Purity (% or Karat) & Potongan Toko (% or Rp) */}
+                  <div className="grid grid-cols-2 items-start gap-3">
                     <div>
                       <label className="group-label mb-1 block px-0.5">
-                        Kadar (%)
+                        Kadar ({kadarMode === "pct" ? "%" : "Karat"})
                       </label>
-                      <DecimalInput
-                        required
-                        value={form.purityPct}
-                        onChange={(val) =>
-                          setForm({ ...form, purityPct: val ?? 0 })
-                        }
-                        placeholder="75"
-                      />
-                    </div>
-                    <div>
-                      <div className="mb-1 flex items-center justify-between px-0.5">
-                        <label className="group-label">Pot. Toko</label>
-                        <div className="inline-flex rounded-md bg-[var(--well)] p-0.5 text-[10px] font-semibold">
-                          <button
-                            type="button"
-                            onClick={() => handleCutModeChange("pct")}
-                            className={`rounded px-1.5 py-0.5 ${
-                              cutMode === "pct"
-                                ? "bg-white text-[var(--accent)] shadow-xs"
-                                : "text-[var(--ink-muted)]"
-                            }`}
-                          >
-                            %
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleCutModeChange("idr")}
-                            className={`rounded px-1.5 py-0.5 ${
-                              cutMode === "idr"
-                                ? "bg-white text-[var(--accent)] shadow-xs"
-                                : "text-[var(--ink-muted)]"
-                            }`}
-                          >
-                            Rp
-                          </button>
-                        </div>
+                      {kadarMode === "pct" ? (
+                        <DecimalInput
+                          required
+                          value={form.purityPct}
+                          onChange={(val) => {
+                            const nextPct = val ?? 0;
+                            setForm((prev) => ({
+                              ...prev,
+                              purityPct: nextPct,
+                              karatLabel:
+                                getKaratLabelForPurity(nextPct) ?? "Custom",
+                            }));
+                          }}
+                          placeholder="75"
+                        />
+                      ) : (
+                        <select
+                          value={
+                            form.karatLabel &&
+                            KARAT_PRESETS.includes(
+                              form.karatLabel as (typeof KARAT_PRESETS)[number],
+                            )
+                              ? form.karatLabel
+                              : "Custom"
+                          }
+                          onChange={(e) => handleKaratChange(e.target.value)}
+                          className="mineral-input"
+                        >
+                          {KARAT_PRESETS.map((k) => (
+                            <option key={k} value={k}>
+                              {k} ({getPurityPctForKarat(k)}%)
+                            </option>
+                          ))}
+                          {(!form.karatLabel ||
+                            !KARAT_PRESETS.includes(
+                              form.karatLabel as (typeof KARAT_PRESETS)[number],
+                            )) && (
+                            <option value="Custom">
+                              Custom ({form.purityPct}%)
+                            </option>
+                          )}
+                        </select>
+                      )}
+                      <div className="segmented-track mt-1.5 grid-cols-2">
+                        <button
+                          type="button"
+                          data-active={kadarMode === "pct"}
+                          onClick={() => handleKadarModeChange("pct")}
+                          className="segmented-item"
+                        >
+                          %
+                        </button>
+                        <button
+                          type="button"
+                          data-active={kadarMode === "karat"}
+                          onClick={() => handleKadarModeChange("karat")}
+                          className="segmented-item"
+                        >
+                          Karat
+                        </button>
                       </div>
+                    </div>
+
+                    <div>
+                      <label className="group-label mb-1 block px-0.5">
+                        Pot. Toko ({cutMode === "pct" ? "%" : "Rp"})
+                      </label>
                       {cutMode === "pct" ? (
                         <DecimalInput
                           allowEmpty
@@ -840,6 +909,24 @@ export function AssetFormModal({
                           placeholder="Misal: 50.000"
                         />
                       )}
+                      <div className="segmented-track mt-1.5 grid-cols-2">
+                        <button
+                          type="button"
+                          data-active={cutMode === "pct"}
+                          onClick={() => handleCutModeChange("pct")}
+                          className="segmented-item"
+                        >
+                          %
+                        </button>
+                        <button
+                          type="button"
+                          data-active={cutMode === "idr"}
+                          onClick={() => handleCutModeChange("idr")}
+                          className="segmented-item"
+                        >
+                          Rp
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -856,18 +943,28 @@ export function AssetFormModal({
                         }
                       />
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[14px] text-[var(--ink)]">
-                        Dipakai sehari-hari (Zakat)
-                      </span>
-                      <IosToggle
-                        checked={form.isDailyWear}
-                        ariaLabel="Dipakai sehari-hari"
-                        onChange={(checked) =>
-                          setForm({ ...form, isDailyWear: checked })
-                        }
-                      />
-                    </div>
+                    {!form.hasReceipt &&
+                      (form.shopBuybackCutPct !== null ||
+                        form.shopBuybackCutIdr !== null) && (
+                        <p className="rounded-xl bg-[var(--hematite-bg)] px-3 py-2 text-[12px] text-[var(--hematite)]">
+                          Tanpa surat toko, potongan khusus item diabaikan dan
+                          default tanpa surat diterapkan.
+                        </p>
+                      )}
+                    {zakatEnabled && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-[14px] text-[var(--ink)]">
+                          Dipakai sehari-hari (Zakat)
+                        </span>
+                        <IosToggle
+                          checked={form.isDailyWear}
+                          ariaLabel="Dipakai sehari-hari"
+                          onChange={(checked) =>
+                            setForm({ ...form, isDailyWear: checked })
+                          }
+                        />
+                      </div>
+                    )}
                   </div>
                 </>
               )}
