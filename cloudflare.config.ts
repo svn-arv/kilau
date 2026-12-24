@@ -10,7 +10,7 @@ export default defineConfig({
     },
     domains: ["karatku.my.id"],
     env: {
-      SUPABASE_URL: bindings.text("https://lmvkkpvennxzyuufbpkh.supabase.co"),
+      SUPABASE_URL: bindings.text("https://wwdkmkfaqjhnodwyglij.supabase.co"),
       SUPABASE_SECRET_KEY: bindings.secret(),
     },
     observability: {

@@ -1,0 +1,47 @@
+project_id = "karatku"
+
+[auth]
+enabled = true
+site_url = "https://karatku.my.id"
+additional_redirect_urls = [
+  "https://karatku.my.id/**",
+  "http://localhost:5173/**",
+]
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = true
+enable_confirmations = true
+
+[auth.email.smtp]
+enabled = true
+host = "smtp.resend.com"
+port = 465
+user = "resend"
+pass = "env(RESEND_API_KEY)"
+admin_email = "noreply@karatku.my.id"
+sender_name = "Karatku"
+
+[auth.email.template.confirmation]
+subject = "Konfirmasi email Anda — Karatku"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.magic_link]
+subject = "Tautan masuk Karatku"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.recovery]
+subject = "Atur ulang password — Karatku"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.email_change]
+subject = "Konfirmasi perubahan email — Karatku"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.invite]
+subject = "Undangan bergabung ke Karatku"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.reauthentication]
+subject = "Kode verifikasi Karatku"
+content_path = "./supabase/templates/reauthentication.html"
