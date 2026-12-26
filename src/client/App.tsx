@@ -178,6 +178,77 @@ export function App() {
 
     async function initAuth() {
       if (!supabase) return;
+
+      // Fallback if an older cached PWA Service Worker intercepted /api/auth/google/callback
+      if (window.location.pathname === "/api/auth/google/callback") {
+        const query = new URLSearchParams(window.location.search);
+        const oauthErr = query.get("error");
+        const code = query.get("code");
+        const state = query.get("state");
+        window.history.replaceState({}, "", "/");
+
+        if (oauthErr) {
+          const errKey =
+            oauthErr === "access_denied" ? "google_cancelled" : "google_failed";
+          setAuthBannerError(GOOGLE_AUTH_ERRORS[errKey] ?? "Gagal masuk dengan Google.");
+          setAuthReady(true);
+          return;
+        }
+
+        if (code && state) {
+          setCompletingGoogleAuth(true);
+          try {
+            const res = await fetch("/api/auth/google/callback", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ code, state }),
+            });
+            const body = (await res.json().catch(() => ({}))) as {
+              ok?: boolean;
+              idToken?: string;
+              nonce?: string;
+              code?: string;
+            };
+            if (!active) return;
+            if (!res.ok || !body.idToken) {
+              setAuthBannerError(
+                (body.code && GOOGLE_AUTH_ERRORS[body.code]) ||
+                  GOOGLE_AUTH_ERRORS.google_exchange_failed,
+              );
+            } else {
+              const { data, error: idErr } =
+                await supabase.auth.signInWithIdToken({
+                  provider: "google",
+                  token: body.idToken,
+                  nonce: body.nonce,
+                });
+              if (!active) return;
+              if (idErr) {
+                setAuthBannerError(formatAuthError(idErr.message));
+              } else {
+                setSession(data.session);
+              }
+            }
+          } catch (err) {
+            if (!active) return;
+            setAuthBannerError(
+              formatAuthError(
+                err instanceof Error
+                  ? err.message
+                  : "Gagal masuk dengan Google.",
+              ),
+            );
+          } finally {
+            if (active) {
+              setCompletingGoogleAuth(false);
+              setAuthReady(true);
+            }
+          }
+          return;
+        }
+      }
+
       const hash = window.location.hash;
       if (hash.includes("google_id_token=")) {
         const hashParams = new URLSearchParams(hash.slice(1));

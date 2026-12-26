@@ -209,10 +209,33 @@ export function AuthScreen({ initialError, onOpenLegal }: AuthScreenProps) {
     await handleResend(target);
   }
 
-  function handleGoogle() {
+  async function handleGoogle() {
     setError(null);
     setGoogleLoading(true);
-    window.location.assign("/api/auth/google");
+    try {
+      const response = await fetch("/api/auth/google", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        url?: string;
+        code?: string;
+      };
+      if (!response.ok || !data.url) {
+        triggerError(
+          data.code === "google_not_configured"
+            ? "Masuk dengan Google sedang dalam konfigurasi. Silakan gunakan email atau tautan masuk untuk sementara."
+            : "Gagal memulai masuk dengan Google. Silakan coba lagi.",
+        );
+        setGoogleLoading(false);
+        return;
+      }
+      window.location.assign(data.url);
+    } catch {
+      triggerError("Gagal menghubungi server. Periksa koneksi Anda lalu coba lagi.");
+      setGoogleLoading(false);
+    }
   }
 
   const activeTabIndex = Math.max(

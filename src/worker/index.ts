@@ -20,6 +20,40 @@ app.get("/api/health", (c) => {
   return c.json({ ok: true, service: "karatku", version: __APP_VERSION__ });
 });
 
+app.post("/api/auth/google", async (c) => {
+  const reqUrl = new URL(c.req.url);
+  const origin = reqUrl.origin;
+  const clientId = c.env.GOOGLE_CLIENT_ID;
+  const clientSecret = c.env.GOOGLE_CLIENT_SECRET;
+
+  if (!clientId || !clientSecret) {
+    return c.json(
+      { ok: false, code: "google_not_configured" },
+      503,
+    );
+  }
+
+  const state = generateRandomToken(24);
+  const nonce = generateRandomToken(24);
+  const hashedNonce = await sha256Hex(nonce);
+  const isHttps = reqUrl.protocol === "https:";
+  const redirectUri = `${origin}/api/auth/google/callback`;
+
+  const authUrl = buildGoogleAuthUrl({
+    clientId,
+    redirectUri,
+    state,
+    hashedNonce,
+  });
+
+  const res = c.json({ ok: true, url: authUrl });
+  res.headers.append(
+    "Set-Cookie",
+    buildOAuthCookieHeader({ state, nonce }, isHttps),
+  );
+  return res;
+});
+
 app.get("/api/auth/google", async (c) => {
   const reqUrl = new URL(c.req.url);
   const origin = reqUrl.origin;
@@ -49,6 +83,61 @@ app.get("/api/auth/google", async (c) => {
     buildOAuthCookieHeader({ state, nonce }, isHttps),
   );
   return res;
+});
+
+app.post("/api/auth/google/callback", async (c) => {
+  const reqUrl = new URL(c.req.url);
+  const origin = reqUrl.origin;
+  const isHttps = reqUrl.protocol === "https:";
+  const clearCookie = buildClearOAuthCookieHeader(isHttps);
+
+  const jsonWithClear = (
+    payload: Record<string, unknown>,
+    status: 200 | 400 | 502 | 503 = 200,
+  ) => {
+    const res = c.json(payload, status);
+    res.headers.append("Set-Cookie", clearCookie);
+    return res;
+  };
+
+  const body = (await c.req.json().catch(() => ({}))) as {
+    code?: string;
+    state?: string;
+  };
+  const cookie = parseOAuthCookie(c.req.header("Cookie"));
+
+  if (!body.code || !body.state || !cookie || cookie.state !== body.state) {
+    return jsonWithClear({ ok: false, code: "google_state_invalid" }, 400);
+  }
+
+  const clientId = c.env.GOOGLE_CLIENT_ID;
+  const clientSecret = c.env.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    return jsonWithClear({ ok: false, code: "google_not_configured" }, 503);
+  }
+
+  try {
+    const { idToken } = await exchangeGoogleCodeForIdToken({
+      code: body.code,
+      clientId,
+      clientSecret,
+      redirectUri: `${origin}/api/auth/google/callback`,
+    });
+
+    return jsonWithClear({
+      ok: true,
+      idToken,
+      nonce: cookie.nonce,
+    });
+  } catch (err) {
+    console.log(
+      JSON.stringify({
+        event: "google_oauth_exchange_failed",
+        message: err instanceof Error ? err.message : String(err),
+      }),
+    );
+    return jsonWithClear({ ok: false, code: "google_exchange_failed" }, 502);
+  }
 });
 
 app.get("/api/auth/google/callback", async (c) => {
