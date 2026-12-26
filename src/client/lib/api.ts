@@ -114,6 +114,63 @@ export async function fetchProfile(userId: string): Promise<UserProfile> {
   return data;
 }
 
+export type SubscriptionRow =
+  Database["public"]["Tables"]["subscriptions"]["Row"];
+export type PriceAlertRow =
+  Database["public"]["Tables"]["price_alerts"]["Row"];
+
+export async function fetchSubscription(
+  userId: string,
+): Promise<SubscriptionRow | null> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("subscriptions")
+    .select("*")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchPriceAlerts(): Promise<PriceAlertRow[]> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("price_alerts")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function createPriceAlert(input: {
+  userId: string;
+  source: "antam" | "ubs" | "galeri24" | "spot_xau_idr";
+  denominationG: number | null;
+  targetBuybackIdr: number;
+  direction: "above" | "below";
+}): Promise<PriceAlertRow> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("price_alerts")
+    .insert({
+      user_id: input.userId,
+      source: input.source,
+      denomination_g: input.denominationG,
+      target_buyback_idr: input.targetBuybackIdr,
+      direction: input.direction,
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deletePriceAlert(id: string): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.from("price_alerts").delete().eq("id", id);
+  if (error) throw error;
+}
+
 export async function updateProfile(
   userId: string,
   patch: Database["public"]["Tables"]["users"]["Update"],

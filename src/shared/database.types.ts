@@ -253,6 +253,93 @@ export type Database = {
         }
         Relationships: []
       }
+      price_alerts: {
+        Row: {
+          created_at: string;
+          denomination_g: number | null;
+          direction: string;
+          id: string;
+          is_active: boolean;
+          last_triggered_at: string | null;
+          source: string;
+          target_buyback_idr: number;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          denomination_g?: number | null;
+          direction?: string;
+          id?: string;
+          is_active?: boolean;
+          last_triggered_at?: string | null;
+          source: string;
+          target_buyback_idr: number;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          denomination_g?: number | null;
+          direction?: string;
+          id?: string;
+          is_active?: boolean;
+          last_triggered_at?: string | null;
+          source?: string;
+          target_buyback_idr?: number;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "price_alerts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      subscriptions: {
+        Row: {
+          created_at: string;
+          current_period_end: string | null;
+          plan: string;
+          provider: string | null;
+          provider_ref: string | null;
+          status: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          current_period_end?: string | null;
+          plan?: string;
+          provider?: string | null;
+          provider_ref?: string | null;
+          status?: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          current_period_end?: string | null;
+          plan?: string;
+          provider?: string | null;
+          provider_ref?: string | null;
+          status?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       storage_locations: {
         Row: {
           created_at: string

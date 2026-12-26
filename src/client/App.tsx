@@ -13,6 +13,12 @@ import {
   Vault,
   X,
 } from "lucide-react";
+import {
+  resolveEntitlement,
+  type PaidPlanKey,
+  type SubscriptionPlan,
+  type SubscriptionStatus,
+} from "../shared/entitlements";
 import { formatGrams, formatIdr, getWibDateIso } from "../shared/gold";
 import {
   estimateAssetBuybackIdr,
@@ -24,22 +30,29 @@ import {
 } from "../shared/portfolio";
 import {
   createAsset,
+  createPriceAlert,
   createStorageLocation,
   deleteAsset,
+  deletePriceAlert,
   deleteStorageLocation,
   fetchAssets,
   fetchLatestPriceSnapshots,
+  fetchPriceAlerts,
   fetchProfile,
   fetchStorageLocations,
+  fetchSubscription,
   recordDisposal,
   updateAsset,
   updateProfile,
   type AssetFormInput,
   type FullAsset,
+  type PriceAlertRow,
   type PriceSnapshotRow,
   type StorageLocation,
+  type SubscriptionRow,
   type UserProfile,
 } from "./lib/api";
+import { openPrintableVaultDossier } from "./lib/dossier";
 import {
   buildAssetsCsv,
   buildAssetsJson,
@@ -79,6 +92,7 @@ import { BrandSeal } from "./components/BrandSeal";
 import { LegalScreen, type LegalPage } from "./components/LegalScreen";
 import { PinLockScreen } from "./components/PinLockScreen";
 import { PricesView } from "./components/PricesView";
+import { ProPaywallModal } from "./components/ProPaywallModal";
 import { SettingsView } from "./components/SettingsView";
 
 type TabKey = "home" | "vault" | "prices" | "settings";
@@ -129,12 +143,23 @@ export function App() {
     return GOOGLE_AUTH_ERRORS[code] ?? "Gagal masuk. Silakan coba lagi.";
   });
   const [showAuth, setShowAuth] = useState(() => Boolean(authBannerError));
-  const [migrationNotice, setMigrationNotice] = useState<string | null>(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
+  const [paywallHighlight, setPaywallHighlight] = useState<string | null>(null);
+  const [migrationNotice, setMigrationNotice] = useState<string | null>(() => {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("payment") === "success") {
+      window.history.replaceState({}, "", window.location.pathname);
+      return "Terima kasih! Pembayaran diterima — status Karatku Pro sedang diperbarui.";
+    }
+    return null;
+  });
   const [dismissedGuestNotice, setDismissedGuestNotice] = useState(false);
   const [completingGoogleAuth, setCompletingGoogleAuth] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [subscription, setSubscription] = useState<SubscriptionRow | null>(null);
+  const [priceAlerts, setPriceAlerts] = useState<PriceAlertRow[]>([]);
   const [locations, setLocations] = useState<StorageLocation[]>([]);
   const [assets, setAssets] = useState<FullAsset[]>([]);
   const [snapshots, setSnapshots] = useState<PriceSnapshotRow[]>([]);
@@ -334,6 +359,8 @@ export function App() {
   const loadGuestWorkspace = useCallback(async () => {
     const vault = loadGuestVault();
     setProfile(vault.profile);
+    setSubscription(null);
+    setPriceAlerts([]);
     setPrivacyMode((prev) => prev || vault.profile.privacy_mode_default);
     setLocations(vault.locations);
     setAssets(vault.assets);
@@ -353,15 +380,24 @@ export function App() {
     setLoadingData(true);
     setError(null);
     try {
-      const [nextProfile, nextLocs, nextAssets, nextPrices] = await Promise.all(
-        [
-          fetchProfile(userId),
-          fetchStorageLocations(),
-          fetchAssets(),
-          fetchLatestPriceSnapshots(),
-        ],
-      );
+      const [
+        nextProfile,
+        nextLocs,
+        nextAssets,
+        nextPrices,
+        nextSub,
+        nextAlerts,
+      ] = await Promise.all([
+        fetchProfile(userId),
+        fetchStorageLocations(),
+        fetchAssets(),
+        fetchLatestPriceSnapshots(),
+        fetchSubscription(userId).catch(() => null),
+        fetchPriceAlerts().catch(() => []),
+      ]);
       setProfile(nextProfile);
+      setSubscription(nextSub);
+      setPriceAlerts(nextAlerts);
       setPrivacyMode((prev) => prev || nextProfile.privacy_mode_default);
       setLocations(nextLocs);
       setAssets(nextAssets);
@@ -507,6 +543,26 @@ export function App() {
   const activeUserId = session?.user.id ?? GUEST_USER_ID;
   const isGuest = !session;
 
+  const entitlement = useMemo(
+    () =>
+      resolveEntitlement(
+        subscription
+          ? {
+              plan: subscription.plan as SubscriptionPlan,
+              status: subscription.status as SubscriptionStatus,
+              currentPeriodEnd: subscription.current_period_end,
+              provider: subscription.provider,
+            }
+          : null,
+      ),
+    [subscription],
+  );
+
+  const openProPaywall = useCallback((highlight?: string) => {
+    setPaywallHighlight(highlight ?? null);
+    setPaywallOpen(true);
+  }, []);
+
   const refreshActiveWorkspace = useCallback(async () => {
     if (session?.user.id) {
       await loadWorkspace(session.user.id);
@@ -514,6 +570,48 @@ export function App() {
       await loadGuestWorkspace();
     }
   }, [session?.user.id, loadWorkspace, loadGuestWorkspace]);
+
+  async function handleStartCheckout(plan: PaidPlanKey) {
+    if (!session) {
+      return { message: "Silakan masuk terlebih dahulu." };
+    }
+    const response = await fetch("/api/billing/checkout", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ plan }),
+    });
+    const body = (await response.json().catch(() => ({}))) as {
+      ok?: boolean;
+      checkoutUrl?: string;
+      message?: string;
+      code?: string;
+    };
+    return body;
+  }
+
+  function handlePrintDossier() {
+    if (!entitlement.isPro) {
+      openProPaywall("Dossier PDF Brankas & Waris");
+      return;
+    }
+    const opened = openPrintableVaultDossier({
+      ownerLabel: profile?.email || "Pemilik Brankas Karatku",
+      assets,
+      locations,
+      snapshots,
+      summary,
+      settings: valuationSettings,
+      zakatEnabled,
+    });
+    if (!opened) {
+      setError(
+        "Izinkan pop-up browser untuk membuka Dossier PDF Brankas & Waris.",
+      );
+    }
+  }
 
   function openNewAsset(category: AssetCategory) {
     setEditingAsset(null);
@@ -858,7 +956,7 @@ export function App() {
                   {isSupabaseConfigured && (
                     <button
                       type="button"
-                      onClick={() => setShowAuth(true)}
+                      onClick={() => openProPaywall("Cadangan Cloud & Sinkronisasi")}
                       className="ios-press rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]"
                     >
                       Cadangkan
@@ -1232,16 +1330,33 @@ export function App() {
             snapshots={snapshots}
             syncing={syncingPrices}
             syncMessage={syncMessage}
+            entitlement={entitlement}
+            alerts={priceAlerts}
             onSyncPrices={handleSyncPrices}
             onSaveManualPrice={(val) =>
               handleUpdateProfile({ manual_24k_buyback_idr: val })
             }
+            onCreateAlert={async (input) => {
+              if (!session) {
+                openProPaywall("Alert Harga Buyback Harian");
+                return;
+              }
+              await createPriceAlert({ userId: session.user.id, ...input });
+              const nextAlerts = await fetchPriceAlerts();
+              setPriceAlerts(nextAlerts);
+            }}
+            onDeleteAlert={async (id) => {
+              await deletePriceAlert(id);
+              setPriceAlerts((prev) => prev.filter((a) => a.id !== id));
+            }}
+            onOpenProPaywall={openProPaywall}
           />
         ) : tab === "settings" && profile ? (
           <SettingsView
             profile={profile}
             isGuest={isGuest}
             canSyncCloud={isSupabaseConfigured}
+            entitlement={entitlement}
             locations={locations}
             hasPin={Boolean(pinHash)}
             onPinChanged={(enabled) => {
@@ -1270,8 +1385,10 @@ export function App() {
             }}
             onExportJson={handleExportJson}
             onExportCsv={handleExportCsv}
+            onPrintDossier={handlePrintDossier}
             onOpenLegal={openLegalPage}
             onOpenAuth={() => setShowAuth(true)}
+            onOpenProPaywall={openProPaywall}
             onDeleteAccount={handleDeleteAccount}
             onSignOut={async () => {
               await supabase?.auth.signOut();
@@ -1359,6 +1476,18 @@ export function App() {
           onDelete={() => handleDeleteAsset(selectedAsset)}
           onDispose={(input) => handleDisposeAsset(selectedAsset.id, input)}
           onDocumentsChanged={refreshActiveWorkspace}
+        />
+      )}
+
+      {paywallOpen && (
+        <ProPaywallModal
+          isGuest={isGuest}
+          entitlement={entitlement}
+          vaultValueIdr={summary.totalBuybackIdr}
+          highlightFeature={paywallHighlight}
+          onClose={() => setPaywallOpen(false)}
+          onStartTrialSignIn={() => setShowAuth(true)}
+          onStartCheckout={handleStartCheckout}
         />
       )}
     </div>

@@ -1,4 +1,11 @@
 import { Hono } from "hono";
+import { processDailyPriceAlerts } from "./alerts";
+import {
+  activateSubscriptionInSupabase,
+  createMayarCheckoutLink,
+  isPaidPlanKey,
+  parseMayarPaidWebhook,
+} from "./billing";
 import {
   buildClearOAuthCookieHeader,
   buildGoogleAuthUrl,
@@ -215,11 +222,11 @@ app.get("/api/auth/google/callback", async (c) => {
   }
 });
 
-async function getAuthenticatedUserId(
+async function getAuthenticatedUser(
   supabaseUrl: string,
   secretOrApiKey: string,
   authHeader: string | undefined,
-): Promise<string | null> {
+): Promise<{ id: string; email: string } | null> {
   if (!authHeader?.startsWith("Bearer ")) return null;
   const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
     headers: {
@@ -228,10 +235,11 @@ async function getAuthenticatedUserId(
     },
   });
   if (!res.ok) return null;
-  const user = (await res.json()) as { id?: string };
-  return typeof user.id === "string" && UUID_PATTERN.test(user.id)
-    ? user.id
-    : null;
+  const user = (await res.json()) as { id?: string; email?: string };
+  if (typeof user.id !== "string" || !UUID_PATTERN.test(user.id)) {
+    return null;
+  }
+  return { id: user.id, email: typeof user.email === "string" ? user.email : "" };
 }
 
 async function listBucketPaths(
@@ -262,6 +270,142 @@ async function listBucketPaths(
   return files;
 }
 
+app.post("/api/billing/checkout", async (c) => {
+  const supabaseUrl = c.env.SUPABASE_URL;
+  const supabaseSecretKey = c.env.SUPABASE_SECRET_KEY;
+  const mayarApiKey = c.env.MAYAR_API_KEY;
+
+  if (!supabaseUrl || !supabaseSecretKey) {
+    return c.json({ ok: false, message: "Server belum dikonfigurasi." }, 503);
+  }
+
+  const user = await getAuthenticatedUser(
+    supabaseUrl,
+    supabaseSecretKey,
+    c.req.header("Authorization"),
+  );
+  if (!user) {
+    return c.json({ ok: false, message: "Sesi tidak valid." }, 401);
+  }
+
+  const body = (await c.req.json().catch(() => ({}))) as { plan?: unknown };
+  if (!isPaidPlanKey(body.plan)) {
+    return c.json({ ok: false, message: "Paket tidak valid." }, 400);
+  }
+
+  if (!mayarApiKey) {
+    return c.json(
+      {
+        ok: false,
+        code: "billing_not_configured",
+        message:
+          "Pembayaran QRIS otomatis sedang diaktifkan. Hubungi halo@karatku.my.id untuk aktivasi Pro Perintis.",
+      },
+      503,
+    );
+  }
+
+  try {
+    const origin = new URL(c.req.url).origin;
+    const { checkoutUrl, transactionId } = await createMayarCheckoutLink({
+      apiKey: mayarApiKey,
+      userId: user.id,
+      email: user.email || "pengguna@karatku.my.id",
+      plan: body.plan,
+      redirectUrl: `${origin}/?payment=success`,
+    });
+
+    console.log(
+      JSON.stringify({
+        event: "billing_checkout_created",
+        userId: user.id,
+        plan: body.plan,
+        transactionId,
+      }),
+    );
+
+    return c.json({ ok: true, checkoutUrl });
+  } catch (err) {
+    return c.json(
+      {
+        ok: false,
+        message:
+          err instanceof Error
+            ? err.message
+            : "Gagal membuat tautan pembayaran.",
+      },
+      502,
+    );
+  }
+});
+
+app.post("/api/billing/webhook", async (c) => {
+  const supabaseUrl = c.env.SUPABASE_URL;
+  const supabaseSecretKey = c.env.SUPABASE_SECRET_KEY;
+  const webhookToken = c.env.MAYAR_WEBHOOK_TOKEN;
+
+  if (!supabaseUrl || !supabaseSecretKey || !webhookToken) {
+    return c.json({ ok: false, message: "Webhook belum dikonfigurasi." }, 503);
+  }
+
+  const reqUrl = new URL(c.req.url);
+  const suppliedToken =
+    c.req.header("x-callback-token") ||
+    c.req.header("x-mayar-token") ||
+    reqUrl.searchParams.get("token") ||
+    "";
+
+  if (!suppliedToken || !timingSafeEqualString(suppliedToken, webhookToken)) {
+    return c.json({ ok: false, message: "Token webhook tidak valid." }, 401);
+  }
+
+  const body = (await c.req.json().catch(() => null)) as Record<
+    string,
+    unknown
+  > | null;
+  if (!body) {
+    return c.json({ ok: false, message: "Payload tidak valid." }, 400);
+  }
+
+  const parsed = parseMayarPaidWebhook(body);
+  if (!parsed) {
+    return c.json({ ok: true, ignored: true });
+  }
+
+  try {
+    const result = await activateSubscriptionInSupabase({
+      supabaseUrl,
+      supabaseSecretKey,
+      provider: "mayar",
+      eventId: parsed.eventId,
+      userId: parsed.userId,
+      plan: parsed.plan,
+      amountIdr: parsed.amountIdr,
+      rawPayload: body,
+    });
+
+    console.log(
+      JSON.stringify({
+        event: "billing_webhook_processed",
+        provider: "mayar",
+        userId: parsed.userId,
+        plan: parsed.plan,
+        duplicate: result.duplicate,
+      }),
+    );
+
+    return c.json({ ok: true, ...result });
+  } catch (err) {
+    console.log(
+      JSON.stringify({
+        event: "billing_webhook_error",
+        message: err instanceof Error ? err.message : String(err),
+      }),
+    );
+    return c.json({ ok: false, message: "Gagal memproses pembayaran." }, 500);
+  }
+});
+
 app.delete("/api/account", async (c) => {
   const supabaseUrl = c.env.SUPABASE_URL;
   const supabaseSecretKey = c.env.SUPABASE_SECRET_KEY;
@@ -273,14 +417,15 @@ app.delete("/api/account", async (c) => {
     );
   }
 
-  const userId = await getAuthenticatedUserId(
+  const user = await getAuthenticatedUser(
     supabaseUrl,
     supabaseSecretKey,
     c.req.header("Authorization"),
   );
-  if (!userId) {
+  if (!user) {
     return c.json({ ok: false, message: "Sesi tidak valid." }, 401);
   }
+  const userId = user.id;
 
   const paths = await listBucketPaths(supabaseUrl, supabaseSecretKey, userId);
   if (paths.length > 0) {
@@ -327,12 +472,12 @@ app.post("/api/prices/sync", async (c) => {
     );
   }
 
-  const userId = await getAuthenticatedUserId(
+  const user = await getAuthenticatedUser(
     supabaseUrl,
     supabaseSecretKey,
     c.req.header("Authorization"),
   );
-  if (!userId) {
+  if (!user) {
     return c.json({ ok: false, message: "Sesi tidak valid." }, 401);
   }
 
@@ -405,6 +550,7 @@ export default {
     }
 
     const fetched = await fetchDailyPriceSnapshots(priceDate);
+    let alertStats = { checked: 0, triggered: 0 };
     if (fetched.rows.length > 0) {
       await replaceDailySnapshotsInSupabase({
         supabaseUrl: env.SUPABASE_URL,
@@ -412,6 +558,13 @@ export default {
         priceDate,
         rows: fetched.rows,
         sources: fetched.sources,
+      });
+
+      alertStats = await processDailyPriceAlerts({
+        supabaseUrl: env.SUPABASE_URL,
+        supabaseSecretKey: env.SUPABASE_SECRET_KEY,
+        resendApiKey: env.RESEND_API_KEY,
+        rows: fetched.rows,
       });
     }
 
@@ -422,6 +575,7 @@ export default {
         priceDate,
         count: fetched.rows.length,
         sources: fetched.sources,
+        alerts: alertStats,
         errors: fetched.errors,
       }),
     );

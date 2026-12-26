@@ -9,10 +9,13 @@ import {
   LogOut,
   MessageSquare,
   Plus,
+  Printer,
   Shield,
   Smartphone,
+  Sparkles,
   Trash2,
 } from "lucide-react";
+import type { EntitlementState } from "../../shared/entitlements";
 import type { StorageLocation, UserProfile } from "../lib/api";
 import { hashPin, isValidPin, saveStoredPinHash } from "../lib/pin";
 import { CurrencyInput, DecimalInput } from "./FormattedInputs";
@@ -23,6 +26,7 @@ interface SettingsViewProps {
   profile: UserProfile;
   isGuest: boolean;
   canSyncCloud: boolean;
+  entitlement: EntitlementState;
   locations: StorageLocation[];
   hasPin: boolean;
   onPinChanged: (hasPin: boolean) => void;
@@ -39,8 +43,10 @@ interface SettingsViewProps {
   onDeleteLocation: (id: string) => Promise<void>;
   onExportJson: () => void;
   onExportCsv: () => void;
+  onPrintDossier: () => void;
   onOpenLegal: (page: LegalPage) => void;
   onOpenAuth: () => void;
+  onOpenProPaywall: (highlight?: string) => void;
   onDeleteAccount: () => Promise<void>;
   onSignOut: () => Promise<void>;
 }
@@ -49,6 +55,7 @@ export function SettingsView({
   profile,
   isGuest,
   canSyncCloud,
+  entitlement,
   locations,
   hasPin,
   onPinChanged,
@@ -57,8 +64,10 @@ export function SettingsView({
   onDeleteLocation,
   onExportJson,
   onExportCsv,
+  onPrintDossier,
   onOpenLegal,
   onOpenAuth,
+  onOpenProPaywall,
   onDeleteAccount,
   onSignOut,
 }: SettingsViewProps) {
@@ -221,23 +230,45 @@ export function SettingsView({
             )}
           </div>
         ) : (
-          <div className="mineral-group flex items-center justify-between px-4 py-3">
-            <div className="min-w-0 pr-3">
-              <p className="truncate text-[15px] font-medium text-[var(--ink)]">
-                {profile.email}
-              </p>
-              <p className="text-[12px] text-[var(--ink-muted)]">
-                Tersinkron ke cloud
-              </p>
+          <div className="mineral-group overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3">
+              <div className="min-w-0 pr-3">
+                <p className="truncate text-[15px] font-medium text-[var(--ink)]">
+                  {profile.email}
+                </p>
+                <p className="text-[12px] text-[var(--ink-muted)]">
+                  {entitlement.label}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void onSignOut()}
+                className="ios-press inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--hematite-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--hematite)]"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Keluar
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => void onSignOut()}
-              className="ios-press inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--hematite-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--hematite)]"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Keluar
-            </button>
+            {!entitlement.isLifetime && (
+              <>
+                <div className="ml-4 h-px bg-[var(--sep)]" />
+                <button
+                  type="button"
+                  onClick={() => onOpenProPaywall()}
+                  className="ios-row flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Sparkles className="h-4 w-4 text-[var(--accent)]" />
+                    <span className="text-[14px] font-medium text-[var(--accent)]">
+                      {entitlement.isTrial
+                        ? "Aktifkan Karatku Pro Permanen (QRIS)"
+                        : "Upgrade ke Karatku Pro"}
+                    </span>
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-[var(--ink-tertiary)]" />
+                </button>
+              </>
+            )}
           </div>
         )}
       </section>
@@ -536,6 +567,19 @@ export function SettingsView({
       <section>
         <p className="group-label mb-1.5 px-4">Data &amp; Privasi</p>
         <div className="mineral-group space-y-2.5 p-4">
+          <button
+            type="button"
+            onClick={onPrintDossier}
+            className="btn-tinted flex w-full items-center justify-center gap-2 text-[14px]"
+          >
+            <Printer className="h-4 w-4" />
+            <span>Dossier PDF Brankas &amp; Waris</span>
+            {!entitlement.isPro && (
+              <span className="rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                Pro
+              </span>
+            )}
+          </button>
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"

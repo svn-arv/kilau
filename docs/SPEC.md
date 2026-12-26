@@ -119,19 +119,20 @@ Personal gold vault and valuation PWA for the Indonesian market.
 
 ## 6. Monetization & Pricing (IDR)
 
-- **Launch plan**: 100% free during beta with no payment integration in v1. The table below is the post-beta monetization target once retention is validated.
+- **Model (Obsidian-style, zero item caps)**: Core local recording is **100% free and unlimited forever** on-device with no login required, eliminating trust barriers and distinguishing Karatku from item-capped trackers. **Karatku Pro** monetizes cloud protection, family/waris reporting, and automation via non-auto-renewing Indonesian QRIS / Virtual Account passes.
 
-| Feature | Gratis | Karatku Pro |
+| Feature | Mode Lokal (Gratis Selamanya) | Karatku Pro |
 | --- | --- | --- |
-| Price | `Rp 0` | `Rp 29.000/bulan` or `Rp 199.000/tahun` (optional early-bird lifetime `Rp 399.000`) |
-| Active items | Up to `10` | Unlimited |
-| Photos per item | `1` | Unlimited (item, surat, certificate) |
-| Reference price | Daily Antam/spot | Brand and denomination buyback prices |
-| P&L | Basic unrealized/realized | Full history chart |
-| Zakat Emas tracker | Not included | Included |
-| Export | Not included | CSV and PDF export |
+| Price | `Rp 0` (tanpa wajib akun) | `Rp 149.000/tahun` (tidak diperpanjang otomatis) · Early-bird Sekali Bayar `Rp 299.000` (14-day free cloud trial on signup) |
+| Active items | **Unlimited** (on-device) | **Unlimited** (cloud-synced) |
+| Photos & surat | **Unlimited** (local IndexedDB) | **Unlimited** (private cloud vault across devices) |
+| Reference prices | Daily Antam, UBS, Galeri 24 & spot | Daily Antam, UBS, Galeri 24 & spot |
+| Mode Privasi, PIN & CSV/JSON export | Included (never paywalled) | Included |
+| Dossier PDF Brankas & Waris | Not included | Included (printable family/waris inventory) |
+| Alert Harga Buyback (Email) | Not included | Included (automated daily threshold alerts) |
+| Scan Surat Toko (AI OCR) | Planned (Pro) | Planned (Pro) |
 
-- Support Indonesian payment rails post-beta: QRIS, e-wallets, and virtual accounts via Midtrans or Xendit.
+- Indonesian payment rails: **QRIS, e-wallets, and Virtual Accounts** via **Mayar.id** (or Midtrans Snap) — no credit-card auto-debit required.
 
 ## 7. Architecture
 

@@ -7,8 +7,11 @@ function createTestEnv(overrides: Partial<Env> = {}): Env {
     SUPABASE_SECRET_KEY: "sb_secret_test",
     GOOGLE_CLIENT_ID: "google-client-id.apps.googleusercontent.com",
     GOOGLE_CLIENT_SECRET: "google-client-secret",
+    MAYAR_API_KEY: "",
+    MAYAR_WEBHOOK_TOKEN: "",
+    RESEND_API_KEY: "",
     ...overrides,
-  } as Env;
+  } as unknown as Env;
 }
 
 afterEach(() => {

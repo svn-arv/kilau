@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, RefreshCw } from "lucide-react";
+import { Bell, Check, Lock, RefreshCw, Trash2 } from "lucide-react";
+import type { EntitlementState } from "../../shared/entitlements";
 import { formatGrams, formatIdr } from "../../shared/gold";
-import type { PriceSnapshotRow, UserProfile } from "../lib/api";
+import type { PriceAlertRow, PriceSnapshotRow, UserProfile } from "../lib/api";
 import { PRICE_SOURCE_LABELS } from "../lib/labels";
 import { CurrencyInput } from "./FormattedInputs";
 
@@ -10,8 +11,18 @@ interface PricesViewProps {
   snapshots: PriceSnapshotRow[];
   syncing: boolean;
   syncMessage: string | null;
+  entitlement: EntitlementState;
+  alerts: PriceAlertRow[];
   onSyncPrices: () => Promise<void>;
   onSaveManualPrice: (valueIdr: number | null) => Promise<void>;
+  onCreateAlert: (input: {
+    source: "antam" | "ubs" | "galeri24" | "spot_xau_idr";
+    denominationG: number | null;
+    targetBuybackIdr: number;
+    direction: "above" | "below";
+  }) => Promise<void>;
+  onDeleteAlert: (id: string) => Promise<void>;
+  onOpenProPaywall: (highlight?: string) => void;
 }
 
 export function PricesView({
@@ -19,8 +30,13 @@ export function PricesView({
   snapshots,
   syncing,
   syncMessage,
+  entitlement,
+  alerts,
   onSyncPrices,
   onSaveManualPrice,
+  onCreateAlert,
+  onDeleteAlert,
+  onOpenProPaywall,
 }: PricesViewProps) {
   const [manualInput, setManualInput] = useState<number | null>(
     profile.manual_24k_buyback_idr
@@ -30,6 +46,15 @@ export function PricesView({
   const [activeSource, setActiveSource] = useState<string>("all");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [alertSource, setAlertSource] = useState<
+    "antam" | "ubs" | "galeri24" | "spot_xau_idr"
+  >("antam");
+  const [alertDirection, setAlertDirection] = useState<"above" | "below">(
+    "above",
+  );
+  const [alertTargetIdr, setAlertTargetIdr] = useState<number | null>(null);
+  const [savingAlert, setSavingAlert] = useState(false);
+  const [alertError, setAlertError] = useState<string | null>(null);
 
   useEffect(() => {
     setManualInput(
@@ -83,6 +108,35 @@ export function PricesView({
       setSaved(true);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleCreateAlertSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!entitlement.isPro) {
+      onOpenProPaywall("Alert Harga Buyback Harian");
+      return;
+    }
+    if (!alertTargetIdr || alertTargetIdr <= 0) {
+      setAlertError("Masukkan target harga buyback per gram.");
+      return;
+    }
+    setSavingAlert(true);
+    setAlertError(null);
+    try {
+      await onCreateAlert({
+        source: alertSource,
+        denominationG: alertSource === "spot_xau_idr" ? null : 1,
+        targetBuybackIdr: alertTargetIdr,
+        direction: alertDirection,
+      });
+      setAlertTargetIdr(null);
+    } catch (err) {
+      setAlertError(
+        err instanceof Error ? err.message : "Gagal menyimpan alert harga.",
+      );
+    } finally {
+      setSavingAlert(false);
     }
   }
 
@@ -148,6 +202,128 @@ export function PricesView({
         <p className="mt-1.5 px-4 text-[12px] text-[var(--ink-muted)]">
           Menggantikan harga otomatis untuk perhiasan dan fallback LM.
         </p>
+      </section>
+
+      {/* Pro Price Target Alerts */}
+      <section>
+        <div className="mb-1.5 flex items-center justify-between px-4">
+          <p className="group-label">Alert Harga Buyback (1g)</p>
+          {!entitlement.isPro && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+              <Lock className="h-2.5 w-2.5" />
+              Pro
+            </span>
+          )}
+        </div>
+        {entitlement.isPro ? (
+          <div className="mineral-group space-y-2.5 p-3">
+            <form
+              onSubmit={handleCreateAlertSubmit}
+              className="space-y-2"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={alertSource}
+                  onChange={(e) =>
+                    setAlertSource(
+                      e.target.value as
+                        | "antam"
+                        | "ubs"
+                        | "galeri24"
+                        | "spot_xau_idr",
+                    )
+                  }
+                  className="mineral-input text-[13px]"
+                >
+                  <option value="antam">Antam (1g)</option>
+                  <option value="galeri24">Galeri 24 (1g)</option>
+                  <option value="ubs">UBS (1g)</option>
+                  <option value="spot_xau_idr">Spot XAU/IDR</option>
+                </select>
+                <select
+                  value={alertDirection}
+                  onChange={(e) =>
+                    setAlertDirection(e.target.value as "above" | "below")
+                  }
+                  className="mineral-input text-[13px]"
+                >
+                  <option value="above">Naik &ge; target</option>
+                  <option value="below">Turun &le; target</option>
+                </select>
+              </div>
+              <div className="flex gap-2">
+                <CurrencyInput
+                  allowEmpty
+                  value={alertTargetIdr}
+                  onChange={setAlertTargetIdr}
+                  placeholder="Target buyback/g (mis. 2.500.000)"
+                  className="min-w-0 flex-1"
+                />
+                <button
+                  type="submit"
+                  disabled={savingAlert}
+                  className="btn-secondary shrink-0 rounded-[12px] px-3.5 text-[13px]"
+                >
+                  {savingAlert ? "..." : "Pasang"}
+                </button>
+              </div>
+              {alertError && (
+                <p className="text-[12px] text-[var(--hematite)]">{alertError}</p>
+              )}
+            </form>
+            {alerts.length > 0 && (
+              <ul className="divide-y divide-[var(--sep)] border-t border-[var(--sep)] pt-1">
+                {alerts.map((alert) => (
+                  <li
+                    key={alert.id}
+                    className="flex items-center justify-between gap-2 py-2 text-[13px]"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Bell className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                      <span className="truncate text-[var(--ink)]">
+                        {PRICE_SOURCE_LABELS[
+                          alert.source as keyof typeof PRICE_SOURCE_LABELS
+                        ] ?? alert.source}{" "}
+                        {alert.direction === "below" ? "≤" : "≥"}{" "}
+                        <strong className="tnum">
+                          {formatIdr(Math.round(Number(alert.target_buyback_idr)))}
+                        </strong>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void onDeleteAlert(alert.id)}
+                      aria-label="Hapus alert"
+                      className="ios-press flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--hematite-bg)] hover:text-[var(--hematite)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onOpenProPaywall("Alert Harga Buyback Harian")}
+            className="ios-row mineral-group flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+                <Bell className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-[14px] font-medium text-[var(--ink)]">
+                  Pasang Target Harga Buyback
+                </p>
+                <p className="text-[12px] text-[var(--ink-muted)]">
+                  Terima email otomatis saat Antam/UBS/Galeri 24 tembus target
+                </p>
+              </div>
+            </div>
+          </button>
+        )}
       </section>
 
       {sourceKeys.length > 0 && (
