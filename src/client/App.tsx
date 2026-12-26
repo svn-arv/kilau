@@ -8,8 +8,10 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldCheck,
   TrendingUp,
   Vault,
+  X,
 } from "lucide-react";
 import { formatGrams, formatIdr, getWibDateIso } from "../shared/gold";
 import {
@@ -43,11 +45,25 @@ import {
   buildAssetsJson,
   downloadTextFile,
 } from "./lib/export";
+import { migrateGuestVaultToCloud } from "./lib/guestMigration";
 import {
   BRAND_LABELS,
   PRICE_SOURCE_LABELS,
   STATUS_LABELS,
 } from "./lib/labels";
+import {
+  clearGuestVault,
+  createGuestAsset,
+  createGuestLocation,
+  deleteGuestAsset,
+  deleteGuestLocation,
+  GUEST_USER_ID,
+  hasGuestVaultData,
+  loadGuestVault,
+  recordGuestDisposal,
+  updateGuestAsset,
+  updateGuestProfile,
+} from "./lib/localVault";
 import {
   formatAuthError,
   parseAuthConfirmLocation,
@@ -112,6 +128,9 @@ export function App() {
     window.history.replaceState({}, "", window.location.pathname);
     return GOOGLE_AUTH_ERRORS[code] ?? "Gagal masuk. Silakan coba lagi.";
   });
+  const [showAuth, setShowAuth] = useState(() => Boolean(authBannerError));
+  const [migrationNotice, setMigrationNotice] = useState<string | null>(null);
+  const [dismissedGuestNotice, setDismissedGuestNotice] = useState(false);
   const [completingGoogleAuth, setCompletingGoogleAuth] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
@@ -300,12 +319,34 @@ export function App() {
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       setSession(next);
+      if (next) {
+        setShowAuth(false);
+        setAuthBannerError(null);
+      }
     });
 
     return () => {
       active = false;
       sub.subscription.unsubscribe();
     };
+  }, []);
+
+  const loadGuestWorkspace = useCallback(async () => {
+    const vault = loadGuestVault();
+    setProfile(vault.profile);
+    setPrivacyMode((prev) => prev || vault.profile.privacy_mode_default);
+    setLocations(vault.locations);
+    setAssets(vault.assets);
+    setError(null);
+
+    if (isSupabaseConfigured) {
+      try {
+        const nextPrices = await fetchLatestPriceSnapshots();
+        setSnapshots(nextPrices);
+      } catch {
+        // Offline or unreachable — keep any cached snapshots silently
+      }
+    }
   }, []);
 
   const loadWorkspace = useCallback(async (userId: string) => {
@@ -335,20 +376,58 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (!authReady) return;
+
     if (!session?.user.id) {
-      setProfile(null);
-      setAssets([]);
-      setLocations([]);
-      setSnapshots([]);
-      setPinHash(null);
-      setPinUnlocked(true);
+      const storedHash = loadStoredPinHash(GUEST_USER_ID);
+      setPinHash(storedHash);
+      setPinUnlocked(!storedHash);
+      void loadGuestWorkspace();
       return;
     }
-    const storedHash = loadStoredPinHash(session.user.id);
+
+    const userId = session.user.id;
+    const storedHash = loadStoredPinHash(userId);
     setPinHash(storedHash);
     setPinUnlocked(!storedHash);
-    void loadWorkspace(session.user.id);
-  }, [session?.user.id, loadWorkspace]);
+
+    let active = true;
+    async function syncAndLoadCloud() {
+      if (hasGuestVaultData()) {
+        setLoadingData(true);
+        try {
+          const result = await migrateGuestVaultToCloud(userId);
+          if (!active) return;
+          if (result.migratedAssets > 0 || result.migratedLocations > 0) {
+            setMigrationNotice(
+              `Berhasil memindahkan ${result.migratedAssets} aset lokal ke akun cloud Anda.`,
+            );
+          }
+          if (result.warnings.length > 0) {
+            setError(
+              `Sebagian data lokal gagal dipindahkan: ${result.warnings.join("; ")}`,
+            );
+          }
+        } catch (err) {
+          if (active) {
+            setError(
+              err instanceof Error
+                ? err.message
+                : "Gagal memindahkan data lokal ke cloud.",
+            );
+          }
+        }
+      }
+      if (active) {
+        await loadWorkspace(userId);
+      }
+    }
+
+    void syncAndLoadCloud();
+    return () => {
+      active = false;
+    };
+  }, [authReady, session?.user.id, loadGuestWorkspace, loadWorkspace]);
 
   const zakatEnabled = profile?.zakat_enabled ?? true;
 
@@ -425,6 +504,17 @@ export function App() {
 
   const privacyBlur = privacyMode ? "privacy-blur" : "";
 
+  const activeUserId = session?.user.id ?? GUEST_USER_ID;
+  const isGuest = !session;
+
+  const refreshActiveWorkspace = useCallback(async () => {
+    if (session?.user.id) {
+      await loadWorkspace(session.user.id);
+    } else {
+      await loadGuestWorkspace();
+    }
+  }, [session?.user.id, loadWorkspace, loadGuestWorkspace]);
+
   function openNewAsset(category: AssetCategory) {
     setEditingAsset(null);
     setFormDefaultCategory(category);
@@ -432,24 +522,30 @@ export function App() {
   }
 
   async function handleSaveAsset(input: AssetFormInput) {
-    if (!session) return;
-    const result = editingAsset
-      ? await updateAsset(session.user.id, editingAsset.id, input)
-      : await createAsset(session.user.id, input);
+    const result = session
+      ? editingAsset
+        ? await updateAsset(session.user.id, editingAsset.id, input)
+        : await createAsset(session.user.id, input)
+      : editingAsset
+        ? await updateGuestAsset(editingAsset.id, input)
+        : await createGuestAsset(input);
 
     setEditingAsset(null);
-    await loadWorkspace(session.user.id);
+    await refreshActiveWorkspace();
     if (result.uploadErrors.length > 0) {
       setError(
-        `Aset tersimpan, tetapi sebagian lampiran gagal diunggah: ${result.uploadErrors.join("; ")}`,
+        `Aset tersimpan, tetapi sebagian lampiran gagal disimpan: ${result.uploadErrors.join("; ")}`,
       );
     }
   }
 
   async function handleDeleteAsset(asset: FullAsset) {
-    if (!session) return;
-    await deleteAsset(asset);
-    await loadWorkspace(session.user.id);
+    if (session) {
+      await deleteAsset(asset);
+    } else {
+      await deleteGuestAsset(asset);
+    }
+    await refreshActiveWorkspace();
   }
 
   async function handleDisposeAsset(
@@ -462,24 +558,45 @@ export function App() {
       notes: string | null;
     },
   ) {
-    if (!session) return;
-    await recordDisposal(assetId, input);
-    await loadWorkspace(session.user.id);
+    if (session) {
+      await recordDisposal(assetId, input);
+    } else {
+      recordGuestDisposal(assetId, input);
+    }
+    await refreshActiveWorkspace();
   }
 
   async function handleUpdateProfile(
     patch: Parameters<typeof updateProfile>[1],
   ) {
-    if (!session) return;
-    const updated = await updateProfile(session.user.id, patch);
-    setProfile(updated);
+    if (session) {
+      const updated = await updateProfile(session.user.id, patch);
+      setProfile(updated);
+    } else {
+      const updated = updateGuestProfile(patch);
+      setProfile(updated);
+    }
   }
 
   async function handleSyncPrices() {
-    if (!session) return;
     setSyncingPrices(true);
     setSyncMessage(null);
     try {
+      if (!session) {
+        if (!isSupabaseConfigured) {
+          setSyncMessage("Gunakan acuan manual di bawah saat mode offline.");
+          return;
+        }
+        const refreshed = await fetchLatestPriceSnapshots();
+        setSnapshots(refreshed);
+        setSyncMessage(
+          refreshed.length > 0
+            ? `Memuat ${refreshed.length} harga referensi terbaru.`
+            : "Belum ada data harga terbaru.",
+        );
+        return;
+      }
+
       const response = await fetch("/api/prices/sync", {
         method: "POST",
         headers: {
@@ -511,7 +628,15 @@ export function App() {
   }
 
   async function handleDeleteAccount() {
-    if (!session) return;
+    if (!session) {
+      await clearGuestVault();
+      saveStoredPinHash(GUEST_USER_ID, null);
+      setPinHash(null);
+      setPinUnlocked(true);
+      await loadGuestWorkspace();
+      return;
+    }
+
     const response = await fetch("/api/account", {
       method: "DELETE",
       headers: {
@@ -543,23 +668,6 @@ export function App() {
       `karatku-aset-${stamp}.json`,
       buildAssetsJson(assets, locations),
       "application/json;charset=utf-8",
-    );
-  }
-
-  if (!isSupabaseConfigured) {
-    return (
-      <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col items-center justify-center px-6 text-center">
-        <BrandSeal size="lg" />
-        <h1 className="mt-4 text-2xl font-semibold tracking-[-0.02em]">
-          Karatku
-        </h1>
-        <p className="mt-2 text-sm text-[var(--ink-muted)]">
-          Isi <code className="font-mono-code">VITE_SUPABASE_URL</code> dan{" "}
-          <code className="font-mono-code">VITE_SUPABASE_PUBLISHABLE_KEY</code>{" "}
-          di <code className="font-mono-code">.env</code> untuk menghubungkan
-          brankas.
-        </p>
-      </div>
     );
   }
 
@@ -600,11 +708,15 @@ export function App() {
     );
   }
 
-  if (!session) {
+  if (showAuth && !session && isSupabaseConfigured) {
     return (
       <AuthScreen
         initialError={authBannerError}
         onOpenLegal={openLegalPage}
+        onBack={() => {
+          setShowAuth(false);
+          setAuthBannerError(null);
+        }}
       />
     );
   }
@@ -612,14 +724,19 @@ export function App() {
   if (pinHash && !pinUnlocked) {
     return (
       <PinLockScreen
-        userId={session.user.id}
+        userId={activeUserId}
         storedHash={pinHash}
+        signOutLabel={
+          isGuest ? "Lupa PIN? Atur ulang PIN lokal" : "Lupa PIN? Keluar akun"
+        }
         onUnlock={() => setPinUnlocked(true)}
         onSignOut={async () => {
-          saveStoredPinHash(session.user.id, null);
+          saveStoredPinHash(activeUserId, null);
           setPinHash(null);
           setPinUnlocked(true);
-          await supabase?.auth.signOut();
+          if (session) {
+            await supabase?.auth.signOut();
+          }
         }}
       />
     );
@@ -694,6 +811,20 @@ export function App() {
           )}
         </div>
 
+        {migrationNotice && (
+          <div className="animate-view mb-4 flex items-center justify-between gap-2 rounded-2xl bg-[var(--malachite-bg)] px-4 py-3 text-[13px] text-[var(--malachite)]">
+            <span>{migrationNotice}</span>
+            <button
+              type="button"
+              onClick={() => setMigrationNotice(null)}
+              aria-label="Tutup pemberitahuan"
+              className="ios-press shrink-0 rounded-full p-1"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         {error && (
           <p className="mb-4 rounded-2xl bg-[var(--hematite-bg)] px-4 py-3 text-[13px] text-[var(--hematite)]">
             {error}
@@ -708,6 +839,42 @@ export function App() {
           </div>
         ) : tab === "home" ? (
           <div className="animate-view space-y-4">
+            {isGuest && !dismissedGuestNotice && (
+              <div className="mineral-group flex items-center justify-between gap-2.5 px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--malachite-bg)] text-[var(--malachite)]">
+                    <ShieldCheck className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[12px] font-medium text-[var(--ink)]">
+                      Mode Lokal · Tanpa akun
+                    </p>
+                    <p className="truncate text-[11px] text-[var(--ink-muted)]">
+                      Data hanya tersimpan di perangkat ini
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {isSupabaseConfigured && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAuth(true)}
+                      className="ios-press rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]"
+                    >
+                      Cadangkan
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setDismissedGuestNotice(true)}
+                    aria-label="Sembunyikan info mode lokal"
+                    className="ios-press flex h-6 w-6 items-center justify-center rounded-full text-[var(--ink-tertiary)] hover:bg-[var(--well)]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
             {/* Brushed Mineral Titanium Hero Card */}
             <section className="titanium-card rounded-[22px] p-5">
               <div className="relative">
@@ -1073,27 +1240,38 @@ export function App() {
         ) : tab === "settings" && profile ? (
           <SettingsView
             profile={profile}
+            isGuest={isGuest}
+            canSyncCloud={isSupabaseConfigured}
             locations={locations}
             hasPin={Boolean(pinHash)}
             onPinChanged={(enabled) => {
               const nextHash = enabled
-                ? loadStoredPinHash(session.user.id)
+                ? loadStoredPinHash(activeUserId)
                 : null;
               setPinHash(nextHash);
               setPinUnlocked(true);
             }}
             onUpdateProfile={handleUpdateProfile}
             onAddLocation={async (name, note) => {
-              await createStorageLocation(session.user.id, name, note);
-              await loadWorkspace(session.user.id);
+              if (session) {
+                await createStorageLocation(session.user.id, name, note);
+              } else {
+                createGuestLocation(name, note);
+              }
+              await refreshActiveWorkspace();
             }}
             onDeleteLocation={async (id) => {
-              await deleteStorageLocation(id);
-              await loadWorkspace(session.user.id);
+              if (session) {
+                await deleteStorageLocation(id);
+              } else {
+                deleteGuestLocation(id);
+              }
+              await refreshActiveWorkspace();
             }}
             onExportJson={handleExportJson}
             onExportCsv={handleExportCsv}
             onOpenLegal={openLegalPage}
+            onOpenAuth={() => setShowAuth(true)}
             onDeleteAccount={handleDeleteAccount}
             onSignOut={async () => {
               await supabase?.auth.signOut();
@@ -1153,7 +1331,7 @@ export function App() {
 
       {selectedAsset && (
         <AssetDetailModal
-          userId={session.user.id}
+          userId={activeUserId}
           asset={selectedAsset}
           explanation={explainAssetValuation({
             category: selectedAsset.category,
@@ -1180,7 +1358,7 @@ export function App() {
           }}
           onDelete={() => handleDeleteAsset(selectedAsset)}
           onDispose={(input) => handleDisposeAsset(selectedAsset.id, input)}
-          onDocumentsChanged={() => loadWorkspace(session.user.id)}
+          onDocumentsChanged={refreshActiveWorkspace}
         />
       )}
     </div>

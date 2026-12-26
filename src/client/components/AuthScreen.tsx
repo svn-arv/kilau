@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
+  ChevronLeft,
   Eye,
   EyeOff,
   Lock,
@@ -23,6 +24,7 @@ interface PendingVerification {
 interface AuthScreenProps {
   initialError?: string | null;
   onOpenLegal: (page: LegalPage) => void;
+  onBack?: () => void;
 }
 
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -60,7 +62,11 @@ function GoogleMark() {
   );
 }
 
-export function AuthScreen({ initialError, onOpenLegal }: AuthScreenProps) {
+export function AuthScreen({
+  initialError,
+  onOpenLegal,
+  onBack,
+}: AuthScreenProps) {
   const [mode, setMode] = useState<AuthMode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -267,7 +273,19 @@ export function AuthScreen({ initialError, onOpenLegal }: AuthScreenProps) {
     : null;
 
   return (
-    <div className="flex min-h-[100dvh] flex-col justify-between px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+2rem)]">
+    <div className="flex min-h-[100dvh] flex-col justify-between px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+1.25rem)]">
+      {onBack && (
+        <div className="mx-auto mb-2 flex w-full max-w-sm items-center">
+          <button
+            type="button"
+            onClick={onBack}
+            className="ios-press inline-flex items-center gap-0.5 rounded-xl px-1.5 py-1.5 text-[15px] font-medium text-[var(--accent)]"
+          >
+            <ChevronLeft className="h-5 w-5 -ml-1" />
+            Brankas Lokal
+          </button>
+        </div>
+      )}
       <div className="animate-view mx-auto flex w-full max-w-sm flex-1 flex-col justify-center">
         <div className="mb-8 flex flex-col items-center text-center">
           <BrandSeal size="lg" />
@@ -275,7 +293,9 @@ export function AuthScreen({ initialError, onOpenLegal }: AuthScreenProps) {
             Karatku
           </h1>
           <p className="mt-1 text-[14px] text-[var(--ink-muted)]">
-            Brankas logam mulia &amp; perhiasan privat
+            {onBack
+              ? "Masuk untuk sinkronisasi & cadangan cloud opsional"
+              : "Brankas logam mulia & perhiasan privat"}
           </p>
         </div>
 

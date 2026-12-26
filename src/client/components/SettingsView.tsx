@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import {
   Check,
   ChevronRight,
+  Cloud,
   Download,
   FileText,
   Lock,
@@ -9,6 +10,7 @@ import {
   MessageSquare,
   Plus,
   Shield,
+  Smartphone,
   Trash2,
 } from "lucide-react";
 import type { StorageLocation, UserProfile } from "../lib/api";
@@ -19,6 +21,8 @@ import type { LegalPage } from "./LegalScreen";
 
 interface SettingsViewProps {
   profile: UserProfile;
+  isGuest: boolean;
+  canSyncCloud: boolean;
   locations: StorageLocation[];
   hasPin: boolean;
   onPinChanged: (hasPin: boolean) => void;
@@ -36,12 +40,15 @@ interface SettingsViewProps {
   onExportJson: () => void;
   onExportCsv: () => void;
   onOpenLegal: (page: LegalPage) => void;
+  onOpenAuth: () => void;
   onDeleteAccount: () => Promise<void>;
   onSignOut: () => Promise<void>;
 }
 
 export function SettingsView({
   profile,
+  isGuest,
+  canSyncCloud,
   locations,
   hasPin,
   onPinChanged,
@@ -51,6 +58,7 @@ export function SettingsView({
   onExportJson,
   onExportCsv,
   onOpenLegal,
+  onOpenAuth,
   onDeleteAccount,
   onSignOut,
 }: SettingsViewProps) {
@@ -146,19 +154,33 @@ export function SettingsView({
   async function handleDeleteAccountClick() {
     setActionError(null);
     const confirmed = window.confirm(
-      "Hapus akun dan seluruh data aset serta lampiran secara permanen?",
+      isGuest
+        ? "Hapus seluruh data aset, lampiran foto, dan preferensi lokal di perangkat ini?"
+        : "Hapus akun dan seluruh data aset serta lampiran secara permanen?",
     );
     if (!confirmed) return;
-    const typed = window.prompt('Ketik HAPUS untuk mengonfirmasi penghapusan akun:');
-    if (typed !== "HAPUS") return;
+    if (!isGuest) {
+      const typed = window.prompt(
+        "Ketik HAPUS untuk mengonfirmasi penghapusan akun:",
+      );
+      if (typed !== "HAPUS") return;
+    }
 
     setDeleting(true);
     try {
       saveStoredPinHash(profile.id, null);
       await onDeleteAccount();
+      if (isGuest) {
+        onPinChanged(false);
+        setDeleting(false);
+      }
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : "Gagal menghapus akun.",
+        err instanceof Error
+          ? err.message
+          : isGuest
+            ? "Gagal menghapus data lokal."
+            : "Gagal menghapus akun.",
       );
       setDeleting(false);
     }
@@ -166,25 +188,58 @@ export function SettingsView({
 
   return (
     <div className="animate-view space-y-5">
-      {/* Account */}
+      {/* Account / Local-first Guest status */}
       <section>
-        <p className="group-label mb-1.5 px-4">Akun</p>
-        <div className="mineral-group flex items-center justify-between px-4 py-3">
-          <div className="min-w-0 pr-3">
-            <p className="truncate text-[15px] font-medium text-[var(--ink)]">
-              {profile.email}
-            </p>
-            <p className="text-[12px] text-[var(--ink-muted)]">Sesi aktif</p>
+        <p className="group-label mb-1.5 px-4">
+          {isGuest ? "Penyimpanan & Sinkronisasi" : "Akun"}
+        </p>
+        {isGuest ? (
+          <div className="mineral-group space-y-3 p-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--malachite-bg)] text-[var(--malachite)]">
+                <Smartphone className="h-[18px] w-[18px]" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[15px] font-medium text-[var(--ink)]">
+                  Mode Lokal (Tanpa Akun)
+                </p>
+                <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--ink-muted)]">
+                  Catatan dan foto surat tersimpan hanya di perangkat ini dan
+                  tidak pernah dikirim ke server.
+                </p>
+              </div>
+            </div>
+            {canSyncCloud && (
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="btn-primary flex w-full items-center justify-center gap-2 text-[14px]"
+              >
+                <Cloud className="h-4 w-4 text-[var(--titanium-warm)]" />
+                Masuk untuk Cadangan Cloud (Opsional)
+              </button>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={() => void onSignOut()}
-            className="ios-press inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--hematite-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--hematite)]"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            Keluar
-          </button>
-        </div>
+        ) : (
+          <div className="mineral-group flex items-center justify-between px-4 py-3">
+            <div className="min-w-0 pr-3">
+              <p className="truncate text-[15px] font-medium text-[var(--ink)]">
+                {profile.email}
+              </p>
+              <p className="text-[12px] text-[var(--ink-muted)]">
+                Tersinkron ke cloud
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void onSignOut()}
+              className="ios-press inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--hematite-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--hematite)]"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Keluar
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Preferences with native iOS toggles */}
@@ -506,7 +561,13 @@ export function SettingsView({
             className="ios-press flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[14px] bg-[var(--hematite-bg)] text-[14px] font-medium text-[var(--hematite)] disabled:opacity-50"
           >
             <Trash2 className="h-4 w-4" />
-            {deleting ? "Menghapus akun..." : "Hapus Akun Permanen"}
+            {deleting
+              ? isGuest
+                ? "Menghapus data lokal..."
+                : "Menghapus akun..."
+              : isGuest
+                ? "Hapus Semua Data Lokal"
+                : "Hapus Akun Permanen"}
           </button>
           {actionError && (
             <p className="text-[12px] text-[var(--hematite)]">{actionError}</p>

@@ -27,6 +27,13 @@ import {
   type FullAsset,
   type StorageLocation,
 } from "../lib/api";
+import {
+  deleteGuestAssetDocument,
+  getLocalDocumentUrl,
+  GUEST_USER_ID,
+  isLocalStoragePath,
+  uploadGuestAssetDocument,
+} from "../lib/localVault";
 import { isPdfPath } from "../lib/image";
 import {
   BRAND_LABELS,
@@ -79,6 +86,7 @@ export function AssetDetailModal({
   onDispose,
   onDocumentsChanged,
 }: AssetDetailModalProps) {
+  const isGuest = userId === GUEST_USER_ID;
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [lightboxDoc, setLightboxDoc] = useState<{
     url: string;
@@ -111,10 +119,17 @@ export function AssetDetailModal({
 
   useEffect(() => {
     let active = true;
+    const createdBlobUrls: string[] = [];
+
     async function loadUrls() {
       const entries = await Promise.all(
         asset.documents.map(async (doc) => {
           try {
+            if (isLocalStoragePath(doc.storage_path)) {
+              const url = await getLocalDocumentUrl(doc.storage_path);
+              if (url.startsWith("blob:")) createdBlobUrls.push(url);
+              return [doc.id, url] as const;
+            }
             const url = await getSignedDocumentUrl(doc.storage_path);
             return [doc.id, url] as const;
           } catch {
@@ -122,7 +137,11 @@ export function AssetDetailModal({
           }
         }),
       );
-      if (active) setSignedUrls(Object.fromEntries(entries));
+      if (active) {
+        setSignedUrls(Object.fromEntries(entries));
+      } else {
+        for (const u of createdBlobUrls) URL.revokeObjectURL(u);
+      }
     }
     if (asset.documents.length > 0) {
       void loadUrls();
@@ -131,6 +150,7 @@ export function AssetDetailModal({
     }
     return () => {
       active = false;
+      for (const u of createdBlobUrls) URL.revokeObjectURL(u);
     };
   }, [asset.documents]);
 
@@ -160,7 +180,11 @@ export function AssetDetailModal({
     setError(null);
     setUploading(true);
     try {
-      await uploadAssetDocument(userId, asset.id, type, file);
+      if (isGuest) {
+        await uploadGuestAssetDocument(asset.id, type, file);
+      } else {
+        await uploadAssetDocument(userId, asset.id, type, file);
+      }
       await onDocumentsChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal unggah dokumen.");
@@ -172,7 +196,11 @@ export function AssetDetailModal({
   async function handleDeleteDoc(doc: AssetDocumentRow) {
     setError(null);
     try {
-      await deleteAssetDocument(doc);
+      if (isLocalStoragePath(doc.storage_path) || isGuest) {
+        await deleteGuestAssetDocument(doc);
+      } else {
+        await deleteAssetDocument(doc);
+      }
       await onDocumentsChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal hapus dokumen.");

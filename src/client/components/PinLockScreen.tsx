@@ -6,6 +6,7 @@ import { BrandSeal } from "./BrandSeal";
 interface PinLockScreenProps {
   userId: string;
   storedHash: string;
+  signOutLabel?: string;
   onUnlock: () => void;
   onSignOut: () => Promise<void>;
 }
@@ -13,6 +14,7 @@ interface PinLockScreenProps {
 export function PinLockScreen({
   userId,
   storedHash,
+  signOutLabel = "Lupa PIN? Keluar akun",
   onUnlock,
   onSignOut,
 }: PinLockScreenProps) {
@@ -96,7 +98,7 @@ export function PinLockScreen({
           onClick={() => void onSignOut()}
           className="text-[13px] font-medium text-[var(--accent)]"
         >
-          Lupa PIN? Keluar akun
+          {signOutLabel}
         </button>
       </div>
     </div>

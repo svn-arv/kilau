@@ -56,15 +56,17 @@ export function LegalScreen({ page, onBack, onSwitchPage }: LegalScreenProps) {
             <div className="mt-4 space-y-4 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
               <section className="space-y-1.5">
                 <h2 className="text-[14px] font-semibold text-[var(--ink)]">
-                  1. Data yang Kami Kumpulkan
+                  1. Mode Lokal (Tanpa Akun) &amp; Data yang Dikumpulkan
                 </h2>
                 <p>
-                  Karatku hanya menyimpan data yang Anda masukkan untuk
-                  mencatat aset pribadi Anda: alamat email (dari pendaftaran
-                  email atau Google Sign-In), catatan logam mulia dan perhiasan,
-                  label lokasi penyimpanan, preferensi valuasi, serta foto
-                  lampiran (foto barang, surat, atau sertifikat) yang Anda
-                  unggah secara sukarela.
+                  Secara default, Karatku berjalan dalam{" "}
+                  <strong>Mode Lokal (Tanpa Akun)</strong>: seluruh catatan
+                  emas, lokasi, dan foto lampiran disimpan hanya di browser
+                  perangkat Anda (localStorage &amp; IndexedDB) dan{" "}
+                  <strong>tidak pernah dikirim ke server kami</strong>. Jika
+                  Anda memilih masuk secara opsional (email atau Google
+                  Sign-In) untuk cadangan cloud, Karatku hanya menyimpan alamat
+                  email serta data brankas yang Anda sinkronkan.
                 </p>
               </section>
 
