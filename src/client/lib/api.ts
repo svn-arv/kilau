@@ -163,7 +163,7 @@ export async function deleteStorageLocation(id: string): Promise<void> {
   if (error) throw error;
 }
 
-function mapAssetRow(
+export function mapAssetRow(
   row: Database["public"]["Tables"]["assets"]["Row"] & {
     gold_details: GoldDetailsRow | GoldDetailsRow[] | null;
     asset_documents: AssetDocumentRow[] | null;
@@ -175,9 +175,9 @@ function mapAssetRow(
     : row.gold_details;
   if (!rawDetails) return null;
 
-  const latestDisposal = (row.asset_disposals ?? []).sort((a, b) =>
-    b.disposed_at.localeCompare(a.disposed_at),
-  )[0];
+  const latestDisposal = (row.asset_disposals ?? [])
+    .slice()
+    .sort((a, b) => b.disposed_at.localeCompare(a.disposed_at))[0];
 
   return {
     id: row.id,
@@ -402,6 +402,25 @@ export async function deleteAsset(asset: FullAsset): Promise<void> {
   if (error) throw error;
 }
 
+export function extractFileExtension(
+  filename: string,
+  mimeType?: string,
+): string {
+  const trimmed = filename.trim();
+  const dotIndex = trimmed.lastIndexOf(".");
+  if (dotIndex > 0 && dotIndex < trimmed.length - 1) {
+    const ext = trimmed
+      .slice(dotIndex + 1)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+    if (ext) return ext;
+  }
+  if (mimeType === "application/pdf") return "pdf";
+  if (mimeType === "image/png") return "png";
+  if (mimeType === "image/webp") return "webp";
+  return "jpg";
+}
+
 export async function uploadAssetDocument(
   userId: string,
   assetId: string,
@@ -410,7 +429,7 @@ export async function uploadAssetDocument(
 ): Promise<AssetDocumentRow> {
   const client = requireClient();
   const file = await compressImageIfNeeded(rawFile);
-  const ext = file.name.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "jpg";
+  const ext = extractFileExtension(file.name, file.type);
   const storagePath = `${userId}/${assetId}/${docType}-${crypto.randomUUID()}.${ext}`;
 
   const { error: uploadErr } = await client.storage
@@ -495,17 +514,18 @@ export async function recordDisposal(
   if (updateErr) throw updateErr;
 }
 
-export async function fetchLatestPriceSnapshots(): Promise<PriceSnapshotRow[]> {
-  const client = requireClient();
-  const { data, error } = await client
-    .from("gold_price_snapshots")
-    .select("*")
-    .order("price_date", { ascending: false })
-    .limit(200);
-  if (error) throw error;
-
+export function dedupeLatestPriceSnapshots(
+  rows: Array<{
+    source: string;
+    denomination_g: number | null;
+    sell_price_idr: number | null;
+    buyback_price_idr: number;
+    price_date: string;
+    fetched_at: string;
+  }>,
+): PriceSnapshotRow[] {
   const latestByKey = new Map<string, PriceSnapshotRow>();
-  for (const row of data ?? []) {
+  for (const row of rows) {
     const denom = row.denomination_g === null ? null : Number(row.denomination_g);
     const key = `${row.source}:${denom ?? "g"}`;
     if (latestByKey.has(key)) continue;
@@ -519,6 +539,18 @@ export async function fetchLatestPriceSnapshots(): Promise<PriceSnapshotRow[]> {
       fetchedAt: row.fetched_at,
     });
   }
-
   return Array.from(latestByKey.values());
+}
+
+export async function fetchLatestPriceSnapshots(): Promise<PriceSnapshotRow[]> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from("gold_price_snapshots")
+    .select("*")
+    .order("price_date", { ascending: false })
+    .order("fetched_at", { ascending: false })
+    .limit(200);
+  if (error) throw error;
+
+  return dedupeLatestPriceSnapshots(data ?? []);
 }

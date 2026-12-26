@@ -28,6 +28,17 @@ export async function sha256Hex(value: string): Promise<string> {
   return Array.from(hashBytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+export function timingSafeEqualString(a: string, b: string): boolean {
+  const bytesA = new TextEncoder().encode(a);
+  const bytesB = new TextEncoder().encode(b);
+  const maxLen = Math.max(bytesA.length, bytesB.length);
+  let diff = bytesA.length ^ bytesB.length;
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (bytesA[i] ?? 0) ^ (bytesB[i] ?? 0);
+  }
+  return diff === 0;
+}
+
 export function buildGoogleAuthUrl(params: {
   clientId: string;
   redirectUri: string;

@@ -18,6 +18,7 @@ export function PinLockScreen({
 }: PinLockScreenProps) {
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState(0);
   const [checking, setChecking] = useState(false);
 
   async function handleSubmit(event: FormEvent) {
@@ -25,6 +26,7 @@ export function PinLockScreen({
     setError(null);
     if (!isValidPin(pin)) {
       setError("Masukkan PIN 4 sampai 6 digit angka.");
+      setErrorKey((k) => k + 1);
       return;
     }
     setChecking(true);
@@ -32,6 +34,7 @@ export function PinLockScreen({
       const ok = await verifyPin(pin, userId, storedHash);
       if (!ok) {
         setError("PIN tidak cocok.");
+        setErrorKey((k) => k + 1);
         setPin("");
         return;
       }
@@ -71,7 +74,10 @@ export function PinLockScreen({
           </div>
 
           {error && (
-            <p className="rounded-xl bg-[var(--hematite-bg)] px-3 py-2 text-[12px] text-[var(--hematite)]">
+            <p
+              key={errorKey}
+              className="animate-shake rounded-xl bg-[var(--hematite-bg)] px-3 py-2 text-[12px] text-[var(--hematite)]"
+            >
               {error}
             </p>
           )}

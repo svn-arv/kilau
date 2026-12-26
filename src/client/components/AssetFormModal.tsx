@@ -5,6 +5,7 @@ import {
   formatIdr,
   getKaratLabelForPurity,
   getPurityPctForKarat,
+  getWibDateIso,
   type BuybackBasis,
   type GoldBrand,
 } from "../../shared/gold";
@@ -74,12 +75,13 @@ function buildInitialState(
 ): AssetFormInput {
   if (!initial) {
     const isLm = defaultCategory === "logam_mulia";
+    const todayWib = getWibDateIso();
     return {
       category: defaultCategory,
       name: "",
       status: "owned",
       storageLocationId: null,
-      acquiredAt: new Date().toISOString().slice(0, 10),
+      acquiredAt: todayWib,
       purchasePriceIdr: 0,
       makingFeeIdr: 0,
       sellerName: "",
@@ -87,7 +89,7 @@ function buildInitialState(
       brand: "antam",
       series: "CertiCard / CertiEye",
       serialNumber: "",
-      productionYear: new Date().getFullYear(),
+      productionYear: Number(todayWib.slice(0, 4)),
       packagingIntact: true,
       jewelryType: "cincin",
       karatLabel: isLm ? "24K" : "18K",

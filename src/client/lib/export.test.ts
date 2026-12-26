@@ -54,6 +54,21 @@ describe("export helpers", () => {
     expect(csv).toContain(",Hadiah ulang tahun,");
   });
 
+  it("neutralizes CSV formula injection prefixes in string cells", () => {
+    const dangerous: FullAsset[] = [
+      {
+        ...sampleAssets[0]!,
+        name: "=CMD|' /C calc'!A0",
+        notes: "+SUM(A1:A2)",
+        sellerName: "@evil",
+      },
+    ];
+    const csv = buildAssetsCsv(dangerous, sampleLocations);
+    expect(csv).toContain("'=CMD|' /C calc'!A0");
+    expect(csv).toContain("'+SUM(A1:A2)");
+    expect(csv).toContain("'@evil");
+  });
+
   it("serializes assets and locations to formatted JSON", () => {
     const parsed = JSON.parse(buildAssetsJson(sampleAssets, sampleLocations)) as {
       assets: FullAsset[];

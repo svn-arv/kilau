@@ -1,4 +1,5 @@
-import type { PriceSource } from "../shared/gold";
+import { getWibDateIso, type PriceSource } from "../shared/gold";
+export { getWibDateIso };
 
 export interface PriceSnapshotInsert {
   price_date: string;
@@ -25,11 +26,6 @@ const VENDOR_SECTIONS: Array<{ id: string; source: PriceSource }> = [
   { id: "ANTAM", source: "antam" },
   { id: "UBS", source: "ubs" },
 ];
-
-export function getWibDateIso(now: Date = new Date()): string {
-  const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
-  return wib.toISOString().slice(0, 10);
-}
 
 export function parseIdrAmount(raw: string): number | null {
   const digits = raw.replace(/[^0-9]/g, "");

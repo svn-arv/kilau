@@ -32,9 +32,14 @@ const CSV_HEADERS = [
   "sale_price_idr",
 ] as const;
 
+const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/;
+
 function escapeCsvCell(value: string | number | boolean | null | undefined): string {
   if (value === null || value === undefined) return "";
-  const normalized = String(value).replace(/\r?\n/g, " ");
+  let normalized = String(value).replace(/\r?\n/g, " ");
+  if (typeof value === "string" && CSV_FORMULA_PREFIX.test(normalized)) {
+    normalized = `'${normalized}`;
+  }
   if (/[",]/.test(normalized)) {
     return `"${normalized.replace(/"/g, '""')}"`;
   }

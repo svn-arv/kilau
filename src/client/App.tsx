@@ -11,7 +11,7 @@ import {
   TrendingUp,
   Vault,
 } from "lucide-react";
-import { formatGrams, formatIdr } from "../shared/gold";
+import { formatGrams, formatIdr, getWibDateIso } from "../shared/gold";
 import {
   estimateAssetBuybackIdr,
   explainAssetValuation,
@@ -53,7 +53,7 @@ import {
   parseAuthConfirmLocation,
   type AuthConfirmRoute,
 } from "./lib/authConfirm";
-import { loadStoredPinHash } from "./lib/pin";
+import { loadStoredPinHash, saveStoredPinHash } from "./lib/pin";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import { AssetDetailModal } from "./components/AssetDetailModal";
 import { AssetFormModal } from "./components/AssetFormModal";
@@ -384,7 +384,7 @@ export function App() {
         assets,
         snapshots,
         settings: valuationSettings,
-        asOfDate: new Date().toISOString().slice(0, 10),
+        asOfDate: getWibDateIso(),
       }),
     [assets, snapshots, valuationSettings],
   );
@@ -529,7 +529,7 @@ export function App() {
   }
 
   function handleExportCsv() {
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = getWibDateIso();
     downloadTextFile(
       `karatku-aset-${stamp}.csv`,
       buildAssetsCsv(assets, locations),
@@ -538,7 +538,7 @@ export function App() {
   }
 
   function handleExportJson() {
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = getWibDateIso();
     downloadTextFile(
       `karatku-aset-${stamp}.json`,
       buildAssetsJson(assets, locations),
@@ -616,6 +616,9 @@ export function App() {
         storedHash={pinHash}
         onUnlock={() => setPinUnlocked(true)}
         onSignOut={async () => {
+          saveStoredPinHash(session.user.id, null);
+          setPinHash(null);
+          setPinUnlocked(true);
           await supabase?.auth.signOut();
         }}
       />

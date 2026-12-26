@@ -7,6 +7,7 @@ import {
   generateRandomToken,
   parseOAuthCookie,
   sha256Hex,
+  timingSafeEqualString,
 } from "./googleAuth";
 import {
   fetchDailyPriceSnapshots,
@@ -14,7 +15,18 @@ import {
   replaceDailySnapshotsInSupabase,
 } from "./prices";
 
-const app = new Hono<{ Bindings: Env }>();
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const app = new Hono<{ Bindings: Env }>();
+
+app.use("/api/*", async (c, next) => {
+  await next();
+  c.header("Cache-Control", "no-store");
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+  c.header("X-Frame-Options", "DENY");
+});
 
 app.get("/api/health", (c) => {
   return c.json({ ok: true, service: "karatku", version: __APP_VERSION__ });
@@ -106,7 +118,12 @@ app.post("/api/auth/google/callback", async (c) => {
   };
   const cookie = parseOAuthCookie(c.req.header("Cookie"));
 
-  if (!body.code || !body.state || !cookie || cookie.state !== body.state) {
+  if (
+    !body.code ||
+    !body.state ||
+    !cookie ||
+    !timingSafeEqualString(cookie.state, body.state)
+  ) {
     return jsonWithClear({ ok: false, code: "google_state_invalid" }, 400);
   }
 
@@ -163,7 +180,7 @@ app.get("/api/auth/google/callback", async (c) => {
   const state = reqUrl.searchParams.get("state");
   const cookie = parseOAuthCookie(c.req.header("Cookie"));
 
-  if (!code || !state || !cookie || cookie.state !== state) {
+  if (!code || !state || !cookie || !timingSafeEqualString(cookie.state, state)) {
     return redirectWithClear(`${origin}/?auth_error=google_state_invalid`);
   }
 
@@ -212,7 +229,9 @@ async function getAuthenticatedUserId(
   });
   if (!res.ok) return null;
   const user = (await res.json()) as { id?: string };
-  return typeof user.id === "string" ? user.id : null;
+  return typeof user.id === "string" && UUID_PATTERN.test(user.id)
+    ? user.id
+    : null;
 }
 
 async function listBucketPaths(

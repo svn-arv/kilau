@@ -277,3 +277,8 @@ export function formatIdr(amountIdr: number): string {
 export function formatGrams(grams: number): string {
   return `${gramsFormatter.format(grams)} g`;
 }
+
+export function getWibDateIso(now: Date = new Date()): string {
+  const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  return wib.toISOString().slice(0, 10);
+}

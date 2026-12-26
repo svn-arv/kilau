@@ -138,3 +138,45 @@ describe("fetchDailyPriceSnapshots", () => {
     expect(result.errors).toHaveLength(1);
   });
 });
+
+describe("getWibDateIso & replaceDailySnapshotsInSupabase", () => {
+  it("converts UTC timestamp to WIB (UTC+7) calendar date", async () => {
+    const { getWibDateIso } = await import("./prices");
+    // 2026-12-25 18:30 UTC is 2026-12-26 01:30 WIB
+    expect(getWibDateIso(new Date("2026-12-25T18:30:00Z"))).toBe("2026-12-26");
+    // 2026-12-25 16:59 UTC is 2026-12-25 23:59 WIB
+    expect(getWibDateIso(new Date("2026-12-25T16:59:00Z"))).toBe("2026-12-25");
+  });
+
+  it("deletes existing same-day rows and inserts fresh snapshots", async () => {
+    const { replaceDailySnapshotsInSupabase } = await import("./prices");
+    const calls: Array<{ method: string; url: string }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      calls.push({ method: init?.method ?? "GET", url: String(input) });
+      return new Response(null, { status: 201 });
+    };
+
+    await replaceDailySnapshotsInSupabase({
+      supabaseUrl: "https://example.supabase.co",
+      supabaseSecretKey: "secret",
+      priceDate: "2026-12-26",
+      sources: ["antam"],
+      rows: [
+        {
+          price_date: "2026-12-26",
+          source: "antam",
+          denomination_g: 1,
+          sell_price_idr: 2_500_000,
+          buyback_price_idr: 2_250_000,
+        },
+      ],
+      fetchFn: mockFetch,
+    });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.method).toBe("DELETE");
+    expect(calls[0]?.url).toContain("price_date=eq.2026-12-26");
+    expect(calls[1]?.method).toBe("POST");
+    expect(calls[1]?.url).toContain("/rest/v1/gold_price_snapshots");
+  });
+});

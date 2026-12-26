@@ -12,6 +12,7 @@ import {
   calculatePureGoldGrams,
   formatGrams,
   formatIdr,
+  getWibDateIso,
 } from "../../shared/gold";
 import type {
   DisposalType,
@@ -87,15 +88,26 @@ export function AssetDetailModal({
   const [uploading, setUploading] = useState(false);
   const [showDispose, setShowDispose] = useState(false);
   const [disposalType, setDisposalType] = useState<DisposalType>("sold");
-  const [disposedAt, setDisposedAt] = useState(
-    new Date().toISOString().slice(0, 10),
-  );
+  const [disposedAt, setDisposedAt] = useState(() => getWibDateIso());
   const [salePriceIdr, setSalePriceIdr] = useState(
     Math.round(explanation.estimatedBuybackIdr),
   );
   const [buyerName, setBuyerName] = useState("");
   const [disposalNotes, setDisposalNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (lightboxDoc) {
+        setLightboxDoc(null);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxDoc, onClose]);
 
   useEffect(() => {
     let active = true;
@@ -112,7 +124,11 @@ export function AssetDetailModal({
       );
       if (active) setSignedUrls(Object.fromEntries(entries));
     }
-    if (asset.documents.length > 0) void loadUrls();
+    if (asset.documents.length > 0) {
+      void loadUrls();
+    } else {
+      setSignedUrls({});
+    }
     return () => {
       active = false;
     };
@@ -687,9 +703,17 @@ export function AssetDetailModal({
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={disposalType}
-                  onChange={(e) =>
-                    setDisposalType(e.target.value as DisposalType)
-                  }
+                  onChange={(e) => {
+                    const nextType = e.target.value as DisposalType;
+                    setDisposalType(nextType);
+                    if (nextType === "gifted") {
+                      setSalePriceIdr(0);
+                    } else if (salePriceIdr === 0) {
+                      setSalePriceIdr(
+                        Math.round(explanation.estimatedBuybackIdr),
+                      );
+                    }
+                  }}
                   className="mineral-input"
                 >
                   {(Object.keys(DISPOSAL_LABELS) as DisposalType[]).map(

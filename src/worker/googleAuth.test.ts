@@ -4,6 +4,7 @@ import {
   buildGoogleAuthUrl,
   buildOAuthCookieHeader,
   encodeOAuthCookiePayload,
+  exchangeGoogleCodeForIdToken,
   parseOAuthCookie,
   sha256Hex,
 } from "./googleAuth";
@@ -56,5 +57,43 @@ describe("googleAuth helpers", () => {
     const cleared = buildClearOAuthCookieHeader(false);
     expect(cleared).toContain("Max-Age=0");
     expect(cleared).not.toContain("Secure");
+  });
+
+  it("exchanges authorization code for Google id_token", async () => {
+    const mockFetch: typeof fetch = async (input, init) => {
+      expect(String(input)).toBe("https://oauth2.googleapis.com/token");
+      expect(init?.method).toBe("POST");
+      const form = new URLSearchParams(String(init?.body ?? ""));
+      expect(form.get("code")).toBe("code-123");
+      expect(form.get("grant_type")).toBe("authorization_code");
+      return Response.json({ id_token: "header.payload.sig" });
+    };
+
+    const result = await exchangeGoogleCodeForIdToken({
+      code: "code-123",
+      clientId: "cid",
+      clientSecret: "csec",
+      redirectUri: "https://karatku.my.id/api/auth/google/callback",
+      fetchImpl: mockFetch,
+    });
+    expect(result).toEqual({ idToken: "header.payload.sig" });
+  });
+
+  it("throws descriptive error when Google token exchange fails", async () => {
+    const mockFetch: typeof fetch = async () =>
+      Response.json(
+        { error: "invalid_grant", error_description: "Code was already redeemed" },
+        { status: 400 },
+      );
+
+    await expect(
+      exchangeGoogleCodeForIdToken({
+        code: "used-code",
+        clientId: "cid",
+        clientSecret: "csec",
+        redirectUri: "https://karatku.my.id/api/auth/google/callback",
+        fetchImpl: mockFetch,
+      }),
+    ).rejects.toThrow("Code was already redeemed");
   });
 });

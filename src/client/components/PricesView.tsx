@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Check, RefreshCw } from "lucide-react";
 import { formatGrams, formatIdr } from "../../shared/gold";
 import type { PriceSnapshotRow, UserProfile } from "../lib/api";
@@ -31,6 +31,14 @@ export function PricesView({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  useEffect(() => {
+    setManualInput(
+      profile.manual_24k_buyback_idr
+        ? Number(profile.manual_24k_buyback_idr)
+        : null,
+    );
+  }, [profile.manual_24k_buyback_idr]);
+
   const grouped = snapshots.reduce<Record<string, PriceSnapshotRow[]>>(
     (acc, row) => {
       acc[row.source] = acc[row.source] ?? [];
@@ -41,10 +49,14 @@ export function PricesView({
   );
 
   const sourceKeys = Object.keys(grouped);
+  const effectiveSource =
+    activeSource === "all" || sourceKeys.includes(activeSource)
+      ? activeSource
+      : "all";
   const visibleSources =
-    activeSource === "all"
+    effectiveSource === "all"
       ? sourceKeys
-      : sourceKeys.filter((s) => s === activeSource);
+      : sourceKeys.filter((s) => s === effectiveSource);
 
   const latestFetchedMs = snapshots.reduce<number>((max, row) => {
     const ms = Date.parse(row.fetchedAt);
