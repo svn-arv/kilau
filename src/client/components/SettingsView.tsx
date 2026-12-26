@@ -1,9 +1,21 @@
 import { useState, type FormEvent } from "react";
-import { Check, Download, Lock, LogOut, Plus, Trash2 } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  Download,
+  FileText,
+  Lock,
+  LogOut,
+  MessageSquare,
+  Plus,
+  Shield,
+  Trash2,
+} from "lucide-react";
 import type { StorageLocation, UserProfile } from "../lib/api";
 import { hashPin, isValidPin, saveStoredPinHash } from "../lib/pin";
 import { CurrencyInput, DecimalInput } from "./FormattedInputs";
 import { IosToggle } from "./IosToggle";
+import type { LegalPage } from "./LegalScreen";
 
 interface SettingsViewProps {
   profile: UserProfile;
@@ -23,6 +35,7 @@ interface SettingsViewProps {
   onDeleteLocation: (id: string) => Promise<void>;
   onExportJson: () => void;
   onExportCsv: () => void;
+  onOpenLegal: (page: LegalPage) => void;
   onDeleteAccount: () => Promise<void>;
   onSignOut: () => Promise<void>;
 }
@@ -37,6 +50,7 @@ export function SettingsView({
   onDeleteLocation,
   onExportJson,
   onExportCsv,
+  onOpenLegal,
   onDeleteAccount,
   onSignOut,
 }: SettingsViewProps) {
@@ -497,6 +511,59 @@ export function SettingsView({
           {actionError && (
             <p className="text-[12px] text-[var(--hematite)]">{actionError}</p>
           )}
+        </div>
+      </section>
+
+      {/* Help & Legal */}
+      <section>
+        <p className="group-label mb-1.5 px-4">Bantuan &amp; Legal</p>
+        <div className="mineral-group overflow-hidden">
+          <a
+            href={`mailto:halo@karatku.my.id?subject=${encodeURIComponent(`Masukan Karatku v${__APP_VERSION__}`)}`}
+            className="ios-row flex min-h-[50px] items-center justify-between gap-3 px-4 py-2.5"
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+                <MessageSquare className="h-4 w-4" />
+              </span>
+              <span className="text-[15px] text-[var(--ink)]">
+                Kirim Masukan &amp; Laporkan Bug
+              </span>
+            </div>
+            <ChevronRight className="h-4 w-4 text-[var(--ink-tertiary)]" />
+          </a>
+          <div className="ml-14 h-px bg-[var(--sep)]" />
+          <button
+            type="button"
+            onClick={() => onOpenLegal("privacy")}
+            className="ios-row flex min-h-[50px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left"
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--well)] text-[var(--ink-secondary)]">
+                <Shield className="h-4 w-4" />
+              </span>
+              <span className="text-[15px] text-[var(--ink)]">
+                Kebijakan Privasi
+              </span>
+            </div>
+            <ChevronRight className="h-4 w-4 text-[var(--ink-tertiary)]" />
+          </button>
+          <div className="ml-14 h-px bg-[var(--sep)]" />
+          <button
+            type="button"
+            onClick={() => onOpenLegal("terms")}
+            className="ios-row flex min-h-[50px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left"
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--well)] text-[var(--ink-secondary)]">
+                <FileText className="h-4 w-4" />
+              </span>
+              <span className="text-[15px] text-[var(--ink)]">
+                Syarat &amp; Ketentuan
+              </span>
+            </div>
+            <ChevronRight className="h-4 w-4 text-[var(--ink-tertiary)]" />
+          </button>
         </div>
       </section>
 

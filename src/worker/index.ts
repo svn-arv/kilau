@@ -1,5 +1,14 @@
 import { Hono } from "hono";
 import {
+  buildClearOAuthCookieHeader,
+  buildGoogleAuthUrl,
+  buildOAuthCookieHeader,
+  exchangeGoogleCodeForIdToken,
+  generateRandomToken,
+  parseOAuthCookie,
+  sha256Hex,
+} from "./googleAuth";
+import {
   fetchDailyPriceSnapshots,
   getWibDateIso,
   replaceDailySnapshotsInSupabase,
@@ -9,6 +18,95 @@ const app = new Hono<{ Bindings: Env }>();
 
 app.get("/api/health", (c) => {
   return c.json({ ok: true, service: "karatku", version: __APP_VERSION__ });
+});
+
+app.get("/api/auth/google", async (c) => {
+  const reqUrl = new URL(c.req.url);
+  const origin = reqUrl.origin;
+  const clientId = c.env.GOOGLE_CLIENT_ID;
+  const clientSecret = c.env.GOOGLE_CLIENT_SECRET;
+
+  if (!clientId || !clientSecret) {
+    return c.redirect(`${origin}/?auth_error=google_not_configured`, 302);
+  }
+
+  const state = generateRandomToken(24);
+  const nonce = generateRandomToken(24);
+  const hashedNonce = await sha256Hex(nonce);
+  const isHttps = reqUrl.protocol === "https:";
+  const redirectUri = `${origin}/api/auth/google/callback`;
+
+  const authUrl = buildGoogleAuthUrl({
+    clientId,
+    redirectUri,
+    state,
+    hashedNonce,
+  });
+
+  const res = c.redirect(authUrl, 302);
+  res.headers.append(
+    "Set-Cookie",
+    buildOAuthCookieHeader({ state, nonce }, isHttps),
+  );
+  return res;
+});
+
+app.get("/api/auth/google/callback", async (c) => {
+  const reqUrl = new URL(c.req.url);
+  const origin = reqUrl.origin;
+  const isHttps = reqUrl.protocol === "https:";
+  const clearCookie = buildClearOAuthCookieHeader(isHttps);
+
+  const redirectWithClear = (target: string) => {
+    const res = c.redirect(target, 302);
+    res.headers.append("Set-Cookie", clearCookie);
+    return res;
+  };
+
+  const oauthError = reqUrl.searchParams.get("error");
+  if (oauthError) {
+    const code =
+      oauthError === "access_denied" ? "google_cancelled" : "google_failed";
+    return redirectWithClear(`${origin}/?auth_error=${code}`);
+  }
+
+  const code = reqUrl.searchParams.get("code");
+  const state = reqUrl.searchParams.get("state");
+  const cookie = parseOAuthCookie(c.req.header("Cookie"));
+
+  if (!code || !state || !cookie || cookie.state !== state) {
+    return redirectWithClear(`${origin}/?auth_error=google_state_invalid`);
+  }
+
+  const clientId = c.env.GOOGLE_CLIENT_ID;
+  const clientSecret = c.env.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    return redirectWithClear(`${origin}/?auth_error=google_not_configured`);
+  }
+
+  try {
+    const { idToken } = await exchangeGoogleCodeForIdToken({
+      code,
+      clientId,
+      clientSecret,
+      redirectUri: `${origin}/api/auth/google/callback`,
+    });
+
+    const hash = new URLSearchParams({
+      google_id_token: idToken,
+      google_nonce: cookie.nonce,
+    }).toString();
+
+    return redirectWithClear(`${origin}/#${hash}`);
+  } catch (err) {
+    console.log(
+      JSON.stringify({
+        event: "google_oauth_exchange_failed",
+        message: err instanceof Error ? err.message : String(err),
+      }),
+    );
+    return redirectWithClear(`${origin}/?auth_error=google_exchange_failed`);
+  }
 });
 
 async function getAuthenticatedUserId(

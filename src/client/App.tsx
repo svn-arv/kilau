@@ -48,12 +48,19 @@ import {
   PRICE_SOURCE_LABELS,
   STATUS_LABELS,
 } from "./lib/labels";
+import {
+  formatAuthError,
+  parseAuthConfirmLocation,
+  type AuthConfirmRoute,
+} from "./lib/authConfirm";
 import { loadStoredPinHash } from "./lib/pin";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import { AssetDetailModal } from "./components/AssetDetailModal";
 import { AssetFormModal } from "./components/AssetFormModal";
+import { AuthConfirmScreen } from "./components/AuthConfirmScreen";
 import { AuthScreen } from "./components/AuthScreen";
 import { BrandSeal } from "./components/BrandSeal";
+import { LegalScreen, type LegalPage } from "./components/LegalScreen";
 import { PinLockScreen } from "./components/PinLockScreen";
 import { PricesView } from "./components/PricesView";
 import { SettingsView } from "./components/SettingsView";
@@ -68,7 +75,44 @@ const TAB_TITLES: Record<TabKey, string> = {
   settings: "Setelan",
 };
 
+function parseLegalPath(pathname: string): LegalPage | null {
+  const normalized = pathname.replace(/\/+$/, "") || "/";
+  if (normalized === "/privacy") return "privacy";
+  if (normalized === "/terms") return "terms";
+  return null;
+}
+
+const GOOGLE_AUTH_ERRORS: Record<string, string> = {
+  google_not_configured:
+    "Masuk dengan Google sedang dalam konfigurasi. Silakan gunakan email atau tautan masuk untuk sementara.",
+  google_cancelled: "Masuk dengan Google dibatalkan.",
+  google_state_invalid:
+    "Sesi masuk Google tidak valid atau kedaluwarsa. Silakan coba lagi.",
+  google_exchange_failed:
+    "Gagal menyelesaikan autentikasi Google. Silakan coba lagi.",
+  google_failed: "Gagal masuk dengan Google. Silakan coba lagi.",
+};
+
 export function App() {
+  const [authConfirmRoute, setAuthConfirmRoute] = useState<AuthConfirmRoute>(
+    () =>
+      parseAuthConfirmLocation(
+        window.location.pathname,
+        window.location.search,
+        window.location.hash,
+      ),
+  );
+  const [legalPage, setLegalPage] = useState<LegalPage | null>(() =>
+    parseLegalPath(window.location.pathname),
+  );
+  const [authBannerError, setAuthBannerError] = useState<string | null>(() => {
+    const query = new URLSearchParams(window.location.search);
+    const code = query.get("auth_error");
+    if (!code) return null;
+    window.history.replaceState({}, "", window.location.pathname);
+    return GOOGLE_AUTH_ERRORS[code] ?? "Gagal masuk. Silakan coba lagi.";
+  });
+  const [completingGoogleAuth, setCompletingGoogleAuth] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -97,15 +141,91 @@ export function App() {
   const [pinHash, setPinHash] = useState<string | null>(null);
   const [pinUnlocked, setPinUnlocked] = useState(true);
 
+  const openLegalPage = useCallback((page: LegalPage) => {
+    const targetPath = page === "privacy" ? "/privacy" : "/terms";
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, "", targetPath);
+    }
+    setLegalPage(page);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const closeLegalPage = useCallback(() => {
+    if (window.location.pathname !== "/") {
+      window.history.pushState({}, "", "/");
+    }
+    setLegalPage(null);
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setLegalPage(parseLegalPath(window.location.pathname));
+      setAuthConfirmRoute(
+        parseAuthConfirmLocation(
+          window.location.pathname,
+          window.location.search,
+          window.location.hash,
+        ),
+      );
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
   useEffect(() => {
     if (!supabase) return;
     let active = true;
 
-    void supabase.auth.getSession().then(({ data }) => {
+    async function initAuth() {
+      if (!supabase) return;
+      const hash = window.location.hash;
+      if (hash.includes("google_id_token=")) {
+        const hashParams = new URLSearchParams(hash.slice(1));
+        const idToken = hashParams.get("google_id_token");
+        const nonce = hashParams.get("google_nonce") ?? undefined;
+        window.history.replaceState({}, "", "/");
+
+        if (idToken) {
+          setCompletingGoogleAuth(true);
+          try {
+            const { data, error: idErr } =
+              await supabase.auth.signInWithIdToken({
+                provider: "google",
+                token: idToken,
+                nonce,
+              });
+            if (!active) return;
+            if (idErr) {
+              setAuthBannerError(formatAuthError(idErr.message));
+            } else {
+              setSession(data.session);
+            }
+          } catch (err) {
+            if (!active) return;
+            setAuthBannerError(
+              formatAuthError(
+                err instanceof Error
+                  ? err.message
+                  : "Gagal masuk dengan Google.",
+              ),
+            );
+          } finally {
+            if (active) {
+              setCompletingGoogleAuth(false);
+              setAuthReady(true);
+            }
+          }
+          return;
+        }
+      }
+
+      const { data } = await supabase.auth.getSession();
       if (!active) return;
       setSession(data.session);
       setAuthReady(true);
-    });
+    }
+
+    void initAuth();
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       setSession(next);
@@ -372,17 +492,50 @@ export function App() {
     );
   }
 
-  if (!authReady) {
+  if (legalPage) {
+    return (
+      <LegalScreen
+        page={legalPage}
+        onBack={closeLegalPage}
+        onSwitchPage={openLegalPage}
+      />
+    );
+  }
+
+  if (!authReady || completingGoogleAuth) {
     return (
       <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 text-[var(--ink-muted)]">
         <BrandSeal size="md" />
-        <span className="text-[13px]">Membuka Karatku...</span>
+        <span className="text-[13px]">
+          {completingGoogleAuth
+            ? "Menyelesaikan masuk dengan Google..."
+            : "Membuka Karatku..."}
+        </span>
       </div>
     );
   }
 
+  if (authConfirmRoute.active) {
+    const clearConfirmRoute = () => {
+      window.history.replaceState({}, "", "/");
+      setAuthConfirmRoute({ active: false });
+    };
+    return (
+      <AuthConfirmScreen
+        route={authConfirmRoute}
+        onComplete={clearConfirmRoute}
+        onCancel={clearConfirmRoute}
+      />
+    );
+  }
+
   if (!session) {
-    return <AuthScreen />;
+    return (
+      <AuthScreen
+        initialError={authBannerError}
+        onOpenLegal={openLegalPage}
+      />
+    );
   }
 
   if (pinHash && !pinUnlocked) {
@@ -866,6 +1019,7 @@ export function App() {
             }}
             onExportJson={handleExportJson}
             onExportCsv={handleExportCsv}
+            onOpenLegal={openLegalPage}
             onDeleteAccount={handleDeleteAccount}
             onSignOut={async () => {
               await supabase?.auth.signOut();

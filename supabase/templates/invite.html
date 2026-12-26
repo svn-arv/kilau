@@ -50,7 +50,7 @@
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td align="center" style="border-radius:14px;background-color:#1f1b1c;">
-                      <a href="{{ .ConfirmationURL }}" target="_blank" rel="noopener noreferrer" style="display:block;padding:14px 24px;font-size:15px;font-weight:600;color:#f4f4f5;text-decoration:none;border-radius:14px;">
+                      <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=invite" target="_blank" rel="noopener noreferrer" style="display:block;padding:14px 24px;font-size:15px;font-weight:600;color:#f4f4f5;text-decoration:none;border-radius:14px;">
                         Terima Undangan
                       </a>
                     </td>
@@ -61,7 +61,7 @@
                   Jika tombol di atas tidak berfungsi, salin dan tempel tautan berikut di browser Anda:
                 </p>
                 <div style="background-color:#f7f7f8;border:1px solid #e4e4e7;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.45;color:#43434a;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">
-                  <a href="{{ .ConfirmationURL }}" style="color:#944b56;text-decoration:none;">{{ .ConfirmationURL }}</a>
+                  <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=invite" style="color:#944b56;text-decoration:none;">{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=invite</a>
                 </div>
 
                 <hr style="border:0;border-top:1px solid #e4e4e7;margin:24px 0 16px 0;" />

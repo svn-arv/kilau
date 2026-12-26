@@ -52,6 +52,7 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
     text-rendering: optimizeLegibility;
   }
 
@@ -65,6 +66,7 @@
       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M28 0L56 28L28 56L0 28Z' fill='none' stroke='%23b76e79' stroke-width='0.6' stroke-opacity='0.065'/%3E%3Cpath d='M28 12L44 28L28 44L12 28Z' fill='none' stroke='%23e4b4ad' stroke-width='0.5' stroke-opacity='0.08'/%3E%3Ccircle cx='28' cy='28' r='1.1' fill='%23b76e79' fill-opacity='0.08'/%3E%3C/svg%3E");
     background-attachment: fixed;
     overflow-x: hidden;
+    overscroll-behavior-y: none;
   }
 
   button,
@@ -72,6 +74,11 @@
   label,
   select {
     touch-action: manipulation;
+  }
+
+  button {
+    user-select: none;
+    -webkit-user-select: none;
   }
 }
 
@@ -264,18 +271,74 @@
   }
 
   .ios-press {
-    transition: transform 120ms ease, background-color 120ms ease, opacity 120ms ease;
+    transition: transform 140ms cubic-bezier(0.32, 0.72, 0, 1), background-color 140ms ease, opacity 140ms ease;
   }
 
   .ios-press:active {
-    transform: scale(0.985);
-    opacity: 0.88;
+    transform: scale(0.975);
+    opacity: 0.86;
+  }
+
+  .ios-row {
+    transition: background-color 140ms ease;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .ios-row:active {
+    background-color: var(--well);
+  }
+
+  .segmented-sliding {
+    position: relative;
+    display: grid;
+    padding: 3px;
+    background-color: var(--well);
+    border-radius: 12px;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .segmented-thumb {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    border-radius: 9px;
+    background-color: var(--surface);
+    box-shadow:
+      0 1px 2px rgba(24, 24, 27, 0.08),
+      0 2px 6px rgba(24, 24, 27, 0.06);
+    transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
+    pointer-events: none;
+  }
+
+  .segmented-sliding-item {
+    position: relative;
+    z-index: 1;
+    min-height: 34px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    transition: color 200ms ease, transform 120ms ease;
+  }
+
+  .segmented-sliding-item:active {
+    transform: scale(0.97);
+  }
+
+  .segmented-sliding-item[data-active="true"] {
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .nav-glass {
     background-color: var(--ground-translucent);
     backdrop-filter: saturate(180%) blur(20px);
     -webkit-backdrop-filter: saturate(180%) blur(20px);
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .tab-glass {
@@ -283,6 +346,8 @@
     backdrop-filter: saturate(180%) blur(22px);
     -webkit-backdrop-filter: saturate(180%) blur(22px);
     border-top: 1px solid var(--sep);
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .privacy-blur {
@@ -315,6 +380,17 @@
   }
 }
 
+@keyframes stepEnter {
+  from {
+    opacity: 0;
+    transform: translateX(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
 @keyframes sheetSlideUp {
   from {
     opacity: 0.6;
@@ -326,17 +402,63 @@
   }
 }
 
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes iosShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
 .animate-view {
-  animation: viewEnter 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: viewEnter 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.animate-step {
+  animation: stepEnter 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
 .animate-sheet {
   animation: sheetSlideUp 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
+.animate-backdrop {
+  animation: backdropFadeIn 200ms ease-out both;
+}
+
+.animate-shake {
+  animation: iosShake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-view,
-  .animate-sheet {
+  .animate-step,
+  .animate-sheet,
+  .animate-backdrop,
+  .animate-shake {
     animation: none;
+  }
+
+  .segmented-thumb {
+    transition: none;
   }
 }

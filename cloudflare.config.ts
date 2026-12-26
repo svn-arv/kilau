@@ -12,6 +12,8 @@ export default defineConfig({
     env: {
       SUPABASE_URL: bindings.text("https://wwdkmkfaqjhnodwyglij.supabase.co"),
       SUPABASE_SECRET_KEY: bindings.secret(),
+      GOOGLE_CLIENT_ID: bindings.secret(),
+      GOOGLE_CLIENT_SECRET: bindings.secret(),
     },
     observability: {
       enabled: true,
