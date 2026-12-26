@@ -14,9 +14,6 @@ export default defineConfig({
       SUPABASE_SECRET_KEY: bindings.secret(),
       GOOGLE_CLIENT_ID: bindings.secret(),
       GOOGLE_CLIENT_SECRET: bindings.secret(),
-      MAYAR_API_KEY: bindings.secret(),
-      MAYAR_WEBHOOK_TOKEN: bindings.secret(),
-      RESEND_API_KEY: bindings.secret(),
     },
     observability: {
       enabled: true,
