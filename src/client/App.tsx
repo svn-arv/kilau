@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  Gift,
   Home,
   Plus,
   Search,
@@ -82,6 +83,14 @@ import {
   parseAuthConfirmLocation,
   type AuthConfirmRoute,
 } from "./lib/authConfirm";
+import {
+  decodeGiftCardHash,
+  decodeHandoffHash,
+  giftCardToAssetFormInput,
+  handoffToAssetFormInput,
+  type GiftCardPayload,
+  type HandoffAssetPayload,
+} from "./lib/shareGold";
 import { loadStoredPinHash, saveStoredPinHash } from "./lib/pin";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import { AssetDetailModal } from "./components/AssetDetailModal";
@@ -89,6 +98,9 @@ import { AssetFormModal } from "./components/AssetFormModal";
 import { AuthConfirmScreen } from "./components/AuthConfirmScreen";
 import { AuthScreen } from "./components/AuthScreen";
 import { BrandSeal } from "./components/BrandSeal";
+import { GiftCardComposerModal } from "./components/GiftCardComposerModal";
+import { GiftCardReceiveScreen } from "./components/GiftCardReceiveScreen";
+import { HandoffReceiveScreen } from "./components/HandoffReceiveScreen";
 import { LegalScreen, type LegalPage } from "./components/LegalScreen";
 import { PinLockScreen } from "./components/PinLockScreen";
 import { PricesView } from "./components/PricesView";
@@ -109,6 +121,21 @@ function parseLegalPath(pathname: string): LegalPage | null {
   const normalized = pathname.replace(/\/+$/, "") || "/";
   if (normalized === "/privacy") return "privacy";
   if (normalized === "/terms") return "terms";
+  return null;
+}
+
+type ShareRoute =
+  | { kind: "kado"; card: GiftCardPayload | null }
+  | { kind: "hibah"; payload: HandoffAssetPayload | null };
+
+function parseShareRoute(pathname: string, hash: string): ShareRoute | null {
+  const normalized = pathname.replace(/\/+$/, "") || "/";
+  if (normalized === "/kado") {
+    return { kind: "kado", card: decodeGiftCardHash(hash) };
+  }
+  if (normalized === "/hibah") {
+    return { kind: "hibah", payload: decodeHandoffHash(hash) };
+  }
   return null;
 }
 
@@ -135,6 +162,9 @@ export function App() {
   const [legalPage, setLegalPage] = useState<LegalPage | null>(() =>
     parseLegalPath(window.location.pathname),
   );
+  const [shareRoute, setShareRoute] = useState<ShareRoute | null>(() =>
+    parseShareRoute(window.location.pathname, window.location.hash),
+  );
   const [authBannerError, setAuthBannerError] = useState<string | null>(() => {
     const query = new URLSearchParams(window.location.search);
     const code = query.get("auth_error");
@@ -145,6 +175,7 @@ export function App() {
   const [showAuth, setShowAuth] = useState(() => Boolean(authBannerError));
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallHighlight, setPaywallHighlight] = useState<string | null>(null);
+  const [showGiftComposer, setShowGiftComposer] = useState(false);
   const [migrationNotice, setMigrationNotice] = useState<string | null>(() => {
     const query = new URLSearchParams(window.location.search);
     if (query.get("payment") === "success") {
@@ -201,9 +232,19 @@ export function App() {
     setLegalPage(null);
   }, []);
 
+  const closeShareRoute = useCallback(() => {
+    if (window.location.pathname !== "/" || window.location.hash) {
+      window.history.replaceState({}, "", "/");
+    }
+    setShareRoute(null);
+  }, []);
+
   useEffect(() => {
-    const onPopState = () => {
+    const syncRoute = () => {
       setLegalPage(parseLegalPath(window.location.pathname));
+      setShareRoute(
+        parseShareRoute(window.location.pathname, window.location.hash),
+      );
       setAuthConfirmRoute(
         parseAuthConfirmLocation(
           window.location.pathname,
@@ -212,8 +253,12 @@ export function App() {
         ),
       );
     };
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
+    window.addEventListener("popstate", syncRoute);
+    window.addEventListener("hashchange", syncRoute);
+    return () => {
+      window.removeEventListener("popstate", syncRoute);
+      window.removeEventListener("hashchange", syncRoute);
+    };
   }, []);
 
   useEffect(() => {
@@ -769,6 +814,29 @@ export function App() {
     );
   }
 
+  async function handleSaveGiftCard(card: GiftCardPayload) {
+    const brandLabel = BRAND_LABELS[card.brand] ?? card.brand;
+    const input = giftCardToAssetFormInput(card, brandLabel);
+    if (session) {
+      await createAsset(session.user.id, input);
+    } else {
+      await createGuestAsset(input);
+    }
+    setTab("vault");
+    await refreshActiveWorkspace();
+  }
+
+  async function handleImportHandoff(payload: HandoffAssetPayload) {
+    const input = handoffToAssetFormInput(payload);
+    if (session) {
+      await createAsset(session.user.id, input);
+    } else {
+      await createGuestAsset(input);
+    }
+    setTab("vault");
+    await refreshActiveWorkspace();
+  }
+
   if (legalPage) {
     return (
       <LegalScreen
@@ -802,6 +870,35 @@ export function App() {
         route={authConfirmRoute}
         onComplete={clearConfirmRoute}
         onCancel={clearConfirmRoute}
+      />
+    );
+  }
+
+  if (shareRoute?.kind === "kado") {
+    return (
+      <GiftCardReceiveScreen
+        card={shareRoute.card}
+        snapshots={snapshots}
+        ref24kBuybackIdr={summary.ref24kBuybackIdr}
+        onSaveToVault={handleSaveGiftCard}
+        onCreateOwn={() => {
+          closeShareRoute();
+          setShowGiftComposer(true);
+        }}
+        onOpenVault={closeShareRoute}
+      />
+    );
+  }
+
+  if (shareRoute?.kind === "hibah") {
+    return (
+      <HandoffReceiveScreen
+        payload={shareRoute.payload}
+        snapshots={snapshots}
+        ref24kBuybackIdr={summary.ref24kBuybackIdr}
+        settings={valuationSettings}
+        onImportAsset={handleImportHandoff}
+        onOpenVault={closeShareRoute}
       />
     );
   }
@@ -1125,6 +1222,27 @@ export function App() {
                 </section>
               </>
             )}
+
+            <button
+              type="button"
+              onClick={() => setShowGiftComposer(true)}
+              className="ios-press mineral-group flex w-full items-center justify-between px-4 py-3.5 text-left"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+                  <Gift className="h-[18px] w-[18px]" />
+                </span>
+                <div>
+                  <p className="text-[14px] font-semibold tracking-[-0.01em] text-[var(--ink)]">
+                    Kartu Kado / THR Emas
+                  </p>
+                  <p className="text-[12px] text-[var(--ink-muted)]">
+                    Kirim ucapan &amp; catatan nilai emas via WhatsApp
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-[var(--ink-tertiary)]" />
+            </button>
 
             {zakatEnabled && (
               <section className="mineral-group p-4">
@@ -1488,6 +1606,19 @@ export function App() {
           onClose={() => setPaywallOpen(false)}
           onStartTrialSignIn={() => setShowAuth(true)}
           onStartCheckout={handleStartCheckout}
+        />
+      )}
+
+      {showGiftComposer && (
+        <GiftCardComposerModal
+          defaultSenderName={
+            profile?.email && profile.email.includes("@")
+              ? (profile.email.split("@")[0] ?? "")
+              : ""
+          }
+          snapshots={snapshots}
+          ref24kBuybackIdr={summary.ref24kBuybackIdr}
+          onClose={() => setShowGiftComposer(false)}
         />
       )}
     </div>

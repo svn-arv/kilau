@@ -4,6 +4,7 @@ import {
   Coins,
   ExternalLink,
   FileText,
+  Send,
   Trash2,
   Upload,
   X,
@@ -45,6 +46,7 @@ import {
   JEWELRY_TYPE_LABELS,
   STATUS_LABELS,
 } from "../lib/labels";
+import { AssetHandoffModal } from "./AssetHandoffModal";
 import { CurrencyInput } from "./FormattedInputs";
 
 interface AssetDetailModalProps {
@@ -95,6 +97,7 @@ export function AssetDetailModal({
   const [docType, setDocType] = useState<DocType>("receipt");
   const [uploading, setUploading] = useState(false);
   const [showDispose, setShowDispose] = useState(false);
+  const [showHandoff, setShowHandoff] = useState(false);
   const [disposalType, setDisposalType] = useState<DisposalType>("sold");
   const [disposedAt, setDisposedAt] = useState(() => getWibDateIso());
   const [salePriceIdr, setSalePriceIdr] = useState(
@@ -800,14 +803,24 @@ export function AssetDetailModal({
 
           <div className="space-y-2.5 pt-1">
             {isActive && (
-              <button
-                type="button"
-                onClick={() => setShowDispose((prev) => !prev)}
-                className="btn-primary flex w-full items-center justify-center gap-2 text-[15px]"
-              >
-                <Coins className="h-4 w-4 text-[var(--titanium-warm)]" />
-                Cairkan / Catat Keluar
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowHandoff(true)}
+                  className="btn-tinted flex w-full items-center justify-center gap-2 text-[15px]"
+                >
+                  <Send className="h-4 w-4" />
+                  Bagikan / Hibahkan Catatan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDispose((prev) => !prev)}
+                  className="btn-primary flex w-full items-center justify-center gap-2 text-[15px]"
+                >
+                  <Coins className="h-4 w-4 text-[var(--titanium-warm)]" />
+                  Cairkan / Catat Keluar
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -824,6 +837,15 @@ export function AssetDetailModal({
           </div>
         </div>
       </div>
+
+      {showHandoff && (
+        <AssetHandoffModal
+          asset={asset}
+          canMarkGifted={isActive}
+          onMarkGifted={onDispose}
+          onClose={() => setShowHandoff(false)}
+        />
+      )}
 
       {lightboxDoc && (
         <div
