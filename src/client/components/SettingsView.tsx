@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { EntitlementState } from "../../shared/entitlements";
 import type { StorageLocation, UserProfile } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import { hashPin, isValidPin, saveStoredPinHash } from "../lib/pin";
 import { CurrencyInput, DecimalInput } from "./FormattedInputs";
 import { IosToggle } from "./IosToggle";
@@ -71,6 +72,7 @@ export function SettingsView({
   onDeleteAccount,
   onSignOut,
 }: SettingsViewProps) {
+  const { locale, setLocale, pick } = useI18n();
   const [cutMode, setCutMode] = useState<"pct" | "idr">(() =>
     profile.default_jewelry_cut_idr !== null &&
     profile.default_jewelry_cut_idr !== undefined
@@ -125,7 +127,12 @@ export function SettingsView({
       setSavedCuts(true);
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : "Gagal menyimpan default potongan.",
+        err instanceof Error
+          ? err.message
+          : pick(
+              "Gagal menyimpan default potongan.",
+              "Failed to save default haircuts.",
+            ),
       );
     } finally {
       setSaving(false);
@@ -144,35 +151,55 @@ export function SettingsView({
     event.preventDefault();
     setPinMessage(null);
     if (!isValidPin(pinInput)) {
-      setPinMessage("PIN harus 4 sampai 6 digit angka.");
+      setPinMessage(
+        pick(
+          "PIN harus 4 sampai 6 digit angka.",
+          "PIN must be 4 to 6 digits.",
+        ),
+      );
       return;
     }
     const hash = await hashPin(pinInput, profile.id);
     saveStoredPinHash(profile.id, hash);
     onPinChanged(true);
     setPinInput("");
-    setPinMessage("PIN lokal disimpan di perangkat ini.");
+    setPinMessage(
+      pick(
+        "PIN lokal disimpan di perangkat ini.",
+        "Local PIN saved on this device.",
+      ),
+    );
   }
 
   function handleDisablePin() {
     saveStoredPinHash(profile.id, null);
     onPinChanged(false);
-    setPinMessage("PIN lokal dinonaktifkan.");
+    setPinMessage(pick("PIN lokal dinonaktifkan.", "Local PIN disabled."));
   }
 
   async function handleDeleteAccountClick() {
     setActionError(null);
     const confirmed = window.confirm(
       isGuest
-        ? "Hapus seluruh data aset, lampiran foto, dan preferensi lokal di perangkat ini?"
-        : "Hapus akun dan seluruh data aset serta lampiran secara permanen?",
+        ? pick(
+            "Hapus seluruh data aset, lampiran foto, dan preferensi lokal di perangkat ini?",
+            "Delete all local assets, photos, and preferences from this device?",
+          )
+        : pick(
+            "Hapus akun dan seluruh data aset serta lampiran secara permanen?",
+            "Permanently delete your account, all assets, and all attachments?",
+          ),
     );
     if (!confirmed) return;
     if (!isGuest) {
+      const expected = pick("HAPUS", "DELETE");
       const typed = window.prompt(
-        "Ketik HAPUS untuk mengonfirmasi penghapusan akun:",
+        pick(
+          "Ketik HAPUS untuk mengonfirmasi penghapusan akun:",
+          "Type DELETE to confirm permanent account deletion:",
+        ),
       );
-      if (typed !== "HAPUS") return;
+      if (typed !== expected && typed !== "HAPUS" && typed !== "DELETE") return;
     }
 
     setDeleting(true);
@@ -188,8 +215,8 @@ export function SettingsView({
         err instanceof Error
           ? err.message
           : isGuest
-            ? "Gagal menghapus data lokal."
-            : "Gagal menghapus akun.",
+            ? pick("Gagal menghapus data lokal.", "Failed to clear local data.")
+            : pick("Gagal menghapus akun.", "Failed to delete account."),
       );
       setDeleting(false);
     }
@@ -200,7 +227,9 @@ export function SettingsView({
       {/* Account / Local-first Guest status */}
       <section>
         <p className="group-label mb-1.5 px-4">
-          {isGuest ? "Penyimpanan & Sinkronisasi" : "Akun"}
+          {isGuest
+            ? pick("Penyimpanan & Sinkronisasi", "Storage & Sync")
+            : pick("Akun", "Account")}
         </p>
         {isGuest ? (
           <div className="mineral-group space-y-3 p-4">
@@ -210,23 +239,38 @@ export function SettingsView({
               </span>
               <div className="min-w-0">
                 <p className="text-[15px] font-medium text-[var(--ink)]">
-                  Mode Lokal (Tanpa Akun)
+                  {pick("Mode Lokal (Tanpa Akun)", "Local Mode (No Account)")}
                 </p>
                 <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--ink-muted)]">
-                  Catatan dan foto surat tersimpan hanya di perangkat ini dan
-                  tidak pernah dikirim ke server.
+                  {pick(
+                    "Catatan dan foto surat tersimpan hanya di perangkat ini dan tidak pernah dikirim ke server.",
+                    "Records and receipt photos stay on this device only and are never sent to our servers.",
+                  )}
                 </p>
               </div>
             </div>
             {canSyncCloud && (
-              <button
-                type="button"
-                onClick={onOpenAuth}
-                className="btn-primary flex w-full items-center justify-center gap-2 text-[14px]"
-              >
-                <Cloud className="h-4 w-4 text-[var(--titanium-warm)]" />
-                Masuk untuk Cadangan Cloud (Opsional)
-              </button>
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={onOpenAuth}
+                  className="btn-primary flex w-full items-center justify-center gap-2 text-[14px]"
+                >
+                  <Cloud className="h-4 w-4 text-[var(--titanium-warm)]" />
+                  {pick(
+                    "Masuk untuk Cadangan Cloud (Opsional)",
+                    "Sign In for Cloud Backup (Optional)",
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenProPaywall()}
+                  className="btn-tinted flex w-full items-center justify-center gap-2 text-[14px]"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  {pick("Lihat Keuntungan Karatku Pro", "Explore Karatku Pro Benefits")}
+                </button>
+              </div>
             )}
           </div>
         ) : (
@@ -246,7 +290,7 @@ export function SettingsView({
                 className="ios-press inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--hematite-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--hematite)]"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                Keluar
+                {pick("Keluar", "Sign Out")}
               </button>
             </div>
             {!entitlement.isLifetime && (
@@ -261,8 +305,11 @@ export function SettingsView({
                     <Sparkles className="h-4 w-4 text-[var(--accent)]" />
                     <span className="text-[14px] font-medium text-[var(--accent)]">
                       {entitlement.isTrial
-                        ? "Aktifkan Karatku Pro Permanen (QRIS)"
-                        : "Upgrade ke Karatku Pro"}
+                        ? pick(
+                            "Aktifkan Karatku Pro Permanen (QRIS)",
+                            "Upgrade to Lifetime Karatku Pro (QRIS)",
+                          )
+                        : pick("Upgrade ke Karatku Pro", "Upgrade to Karatku Pro")}
                     </span>
                   </div>
                   <ChevronRight className="h-4 w-4 text-[var(--ink-tertiary)]" />
@@ -273,20 +320,62 @@ export function SettingsView({
         )}
       </section>
 
-      {/* Preferences with native iOS toggles */}
+      {/* Preferences with Language Switcher & native iOS toggles */}
       <section>
-        <p className="group-label mb-1.5 px-4">Preferensi</p>
+        <p className="group-label mb-1.5 px-4">
+          {pick("Preferensi", "Preferences")}
+        </p>
         <div className="mineral-group overflow-hidden">
+          <div className="space-y-2 px-4 py-3">
+            <div>
+              <p className="text-[15px] text-[var(--ink)]">
+                {pick("Bahasa / Language", "Language / Bahasa")}
+              </p>
+              <p className="text-[12px] text-[var(--ink-muted)]">
+                {pick(
+                  "Tersimpan langsung di perangkat ini",
+                  "Saved immediately on this device",
+                )}
+              </p>
+            </div>
+            <div className="segmented-track grid-cols-2">
+              <button
+                type="button"
+                data-active={locale === "id"}
+                onClick={() => setLocale("id")}
+                className="segmented-item"
+              >
+                Bahasa Indonesia
+              </button>
+              <button
+                type="button"
+                data-active={locale === "en"}
+                onClick={() => setLocale("en")}
+                className="segmented-item"
+              >
+                English
+              </button>
+            </div>
+          </div>
+          <div className="ml-4 h-px bg-[var(--sep)]" />
           <div className="flex min-h-[54px] items-center justify-between gap-4 px-4 py-2.5">
             <div>
-              <p className="text-[15px] text-[var(--ink)]">Mode Privasi Awal</p>
+              <p className="text-[15px] text-[var(--ink)]">
+                {pick("Mode Privasi Awal", "Default Privacy Mode")}
+              </p>
               <p className="text-[12px] text-[var(--ink-muted)]">
-                Sembunyikan nominal saat membuka aplikasi
+                {pick(
+                  "Sembunyikan nominal saat membuka aplikasi",
+                  "Hide currency amounts on launch",
+                )}
               </p>
             </div>
             <IosToggle
               checked={profile.privacy_mode_default}
-              ariaLabel="Aktifkan Mode Privasi saat membuka brankas"
+              ariaLabel={pick(
+                "Aktifkan Mode Privasi saat membuka brankas",
+                "Enable Privacy Mode when opening the vault",
+              )}
               onChange={(checked) =>
                 void onUpdateProfile({ privacy_mode_default: checked })
               }
@@ -295,14 +384,22 @@ export function SettingsView({
           <div className="ml-4 h-px bg-[var(--sep)]" />
           <div className="flex min-h-[54px] items-center justify-between gap-4 px-4 py-2.5">
             <div>
-              <p className="text-[15px] text-[var(--ink)]">Fitur Zakat Emas</p>
+              <p className="text-[15px] text-[var(--ink)]">
+                {pick("Fitur Zakat Emas", "Gold Zakat Tracker")}
+              </p>
               <p className="text-[12px] text-[var(--ink-muted)]">
-                Tampilkan kartu zakat, nisab, dan opsi terkait
+                {pick(
+                  "Tampilkan kartu zakat, nisab, dan opsi terkait",
+                  "Show Zakat card, nisab progress, and options",
+                )}
               </p>
             </div>
             <IosToggle
               checked={profile.zakat_enabled}
-              ariaLabel="Tampilkan fitur Zakat dan Nisab"
+              ariaLabel={pick(
+                "Tampilkan fitur Zakat dan Nisab",
+                "Show Zakat and Nisab features",
+              )}
               onChange={(checked) =>
                 void onUpdateProfile({ zakat_enabled: checked })
               }
@@ -314,15 +411,24 @@ export function SettingsView({
               <div className="flex min-h-[54px] items-center justify-between gap-4 px-4 py-2.5">
                 <div>
                   <p className="text-[15px] text-[var(--ink)]">
-                    Kecualikan Perhiasan Harian
+                    {pick(
+                      "Kecualikan Perhiasan Harian",
+                      "Exclude Daily-Wear Jewelry",
+                    )}
                   </p>
                   <p className="text-[12px] text-[var(--ink-muted)]">
-                    Tidak dihitung ke nisab Zakat Emas
+                    {pick(
+                      "Tidak dihitung ke nisab Zakat Emas",
+                      "Excluded from Gold Zakat nisab calculation",
+                    )}
                   </p>
                 </div>
                 <IosToggle
                   checked={profile.zakat_exclude_daily_wear}
-                  ariaLabel="Kecualikan perhiasan harian dari Zakat Emas"
+                  ariaLabel={pick(
+                    "Kecualikan perhiasan harian dari Zakat Emas",
+                    "Exclude daily-wear jewelry from Gold Zakat",
+                  )}
                   onChange={(checked) =>
                     void onUpdateProfile({ zakat_exclude_daily_wear: checked })
                   }
@@ -335,12 +441,15 @@ export function SettingsView({
 
       {/* Default haircuts */}
       <section>
-        <p className="group-label mb-1.5 px-4">Potongan Buyback Perhiasan</p>
+        <p className="group-label mb-1.5 px-4">
+          {pick("Potongan Buyback Perhiasan", "Default Jewelry Haircuts")}
+        </p>
         <form onSubmit={handleSaveCuts} className="mineral-group space-y-3 p-4">
           <div className="grid grid-cols-2 items-start gap-3">
             <div>
               <label className="group-label mb-1 block px-0.5">
-                Dengan Surat ({cutMode === "pct" ? "%" : "Rp"})
+                {pick("Dengan Surat", "With Receipt")} (
+                {cutMode === "pct" ? "%" : "Rp"})
               </label>
               {cutMode === "pct" ? (
                 <DecimalInput
@@ -391,7 +500,8 @@ export function SettingsView({
 
             <div>
               <label className="group-label mb-1 block px-0.5">
-                Tanpa Surat ({noReceiptCutMode === "pct" ? "%" : "Rp"})
+                {pick("Tanpa Surat", "No Receipt")} (
+                {noReceiptCutMode === "pct" ? "%" : "Rp"})
               </label>
               {noReceiptCutMode === "pct" ? (
                 <DecimalInput
@@ -446,28 +556,42 @@ export function SettingsView({
             disabled={saving}
             className="btn-secondary flex w-full items-center justify-center gap-1.5 text-[14px]"
           >
-            {savedCuts ? <Check className="h-4 w-4 text-[var(--malachite)]" /> : null}
-            {saving ? "Menyimpan..." : savedCuts ? "Tersimpan" : "Simpan Default"}
+            {savedCuts ? (
+              <Check className="h-4 w-4 text-[var(--malachite)]" />
+            ) : null}
+            {saving
+              ? pick("Menyimpan...", "Saving...")
+              : savedCuts
+                ? pick("Tersimpan", "Saved")
+                : pick("Simpan Default", "Save Defaults")}
           </button>
         </form>
       </section>
 
       {/* Storage Locations */}
       <section>
-        <p className="group-label mb-1.5 px-4">Label Lokasi Simpan</p>
+        <p className="group-label mb-1.5 px-4">
+          {pick("Label Lokasi Simpan", "Storage Location Labels")}
+        </p>
         <div className="mineral-group overflow-hidden">
           <form onSubmit={handleAddLoc} className="space-y-2 p-3.5">
             <input
               value={locName}
               onChange={(e) => setLocName(e.target.value)}
-              placeholder="Misal: Brankas Utama, SDB BCA"
+              placeholder={pick(
+                "Misal: Brankas Utama, SDB BCA",
+                "e.g. Home Safe, Bank SDB",
+              )}
               className="mineral-input"
             />
             <div className="flex gap-2">
               <input
                 value={locNote}
                 onChange={(e) => setLocNote(e.target.value)}
-                placeholder="Catatan singkat (opsional)"
+                placeholder={pick(
+                  "Catatan singkat (opsional)",
+                  "Short note (optional)",
+                )}
                 className="mineral-input min-w-0 flex-1"
               />
               <button
@@ -475,7 +599,7 @@ export function SettingsView({
                 className="btn-primary inline-flex shrink-0 items-center gap-1 rounded-[12px] px-3.5 text-[14px]"
               >
                 <Plus className="h-4 w-4" />
-                Tambah
+                {pick("Tambah", "Add")}
               </button>
             </div>
           </form>
@@ -499,7 +623,7 @@ export function SettingsView({
                       type="button"
                       onClick={() => void onDeleteLocation(loc.id)}
                       className="ios-press flex h-8 w-8 items-center justify-center rounded-full text-[var(--hematite)] hover:bg-[var(--hematite-bg)]"
-                      aria-label={`Hapus ${loc.name}`}
+                      aria-label={pick(`Hapus ${loc.name}`, `Delete ${loc.name}`)}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -513,19 +637,27 @@ export function SettingsView({
           )}
         </div>
         <p className="mt-1.5 px-4 text-[12px] text-[var(--ink-muted)]">
-          Hindari menyimpan alamat rumah lengkap demi keamanan Anda.
+          {pick(
+            "Hindari menyimpan alamat rumah lengkap demi keamanan Anda.",
+            "Avoid storing full home addresses for your safety.",
+          )}
         </p>
       </section>
 
       {/* Local PIN lock */}
       <section>
-        <p className="group-label mb-1.5 px-4">Keamanan Perangkat</p>
+        <p className="group-label mb-1.5 px-4">
+          {pick("Keamanan Perangkat", "Device Security")}
+        </p>
         <div className="mineral-group space-y-2.5 p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Lock className="h-4 w-4 text-[var(--accent)]" />
               <span className="text-[14px] font-medium text-[var(--ink)]">
-                PIN Lokal {hasPin ? "(Aktif)" : "(Nonaktif)"}
+                {pick("PIN Lokal", "Local PIN")}{" "}
+                {hasPin
+                  ? pick("(Aktif)", "(Enabled)")
+                  : pick("(Nonaktif)", "(Off)")}
               </span>
             </div>
             {hasPin && (
@@ -534,7 +666,7 @@ export function SettingsView({
                 onClick={handleDisablePin}
                 className="text-[12px] font-medium text-[var(--hematite)]"
               >
-                Nonaktifkan
+                {pick("Nonaktifkan", "Disable")}
               </button>
             )}
           </div>
@@ -547,14 +679,18 @@ export function SettingsView({
               onChange={(e) =>
                 setPinInput(e.target.value.replace(/\D/g, "").slice(0, 6))
               }
-              placeholder={hasPin ? "PIN baru (4-6 digit)" : "Buat PIN (4-6 digit)"}
+              placeholder={
+                hasPin
+                  ? pick("PIN baru (4-6 digit)", "New PIN (4-6 digits)")
+                  : pick("Buat PIN (4-6 digit)", "Set PIN (4-6 digits)")
+              }
               className="mineral-input tnum min-w-0 flex-1"
             />
             <button
               type="submit"
               className="btn-secondary shrink-0 rounded-[12px] px-4 text-[14px]"
             >
-              Simpan
+              {pick("Simpan", "Save")}
             </button>
           </form>
           {pinMessage && (
@@ -565,7 +701,9 @@ export function SettingsView({
 
       {/* Data Export & Account Deletion */}
       <section>
-        <p className="group-label mb-1.5 px-4">Data &amp; Privasi</p>
+        <p className="group-label mb-1.5 px-4">
+          {pick("Data & Privasi", "Data & Privacy")}
+        </p>
         <div className="mineral-group space-y-2.5 p-4">
           <button
             type="button"
@@ -573,7 +711,9 @@ export function SettingsView({
             className="btn-tinted flex w-full items-center justify-center gap-2 text-[14px]"
           >
             <Printer className="h-4 w-4" />
-            <span>Dossier PDF Brankas &amp; Waris</span>
+            <span>
+              {pick("Dossier PDF Brankas & Waris", "Vault & Estate PDF Dossier")}
+            </span>
             {!entitlement.isPro && (
               <span className="rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-semibold text-white">
                 Pro
@@ -587,7 +727,7 @@ export function SettingsView({
               className="btn-secondary flex items-center justify-center gap-1.5 text-[14px]"
             >
               <Download className="h-4 w-4" />
-              Ekspor CSV
+              {pick("Ekspor CSV", "Export CSV")}
             </button>
             <button
               type="button"
@@ -595,7 +735,7 @@ export function SettingsView({
               className="btn-secondary flex items-center justify-center gap-1.5 text-[14px]"
             >
               <Download className="h-4 w-4" />
-              Ekspor JSON
+              {pick("Ekspor JSON", "Export JSON")}
             </button>
           </div>
           <button
@@ -607,11 +747,11 @@ export function SettingsView({
             <Trash2 className="h-4 w-4" />
             {deleting
               ? isGuest
-                ? "Menghapus data lokal..."
-                : "Menghapus akun..."
+                ? pick("Menghapus data lokal...", "Deleting local data...")
+                : pick("Menghapus akun...", "Deleting account...")
               : isGuest
-                ? "Hapus Semua Data Lokal"
-                : "Hapus Akun Permanen"}
+                ? pick("Hapus Semua Data Lokal", "Clear All Local Data")
+                : pick("Hapus Akun Permanen", "Delete Account Permanently")}
           </button>
           {actionError && (
             <p className="text-[12px] text-[var(--hematite)]">{actionError}</p>
@@ -621,10 +761,12 @@ export function SettingsView({
 
       {/* Help & Legal */}
       <section>
-        <p className="group-label mb-1.5 px-4">Bantuan &amp; Legal</p>
+        <p className="group-label mb-1.5 px-4">
+          {pick("Bantuan & Legal", "Help & Legal")}
+        </p>
         <div className="mineral-group overflow-hidden">
           <a
-            href={`mailto:halo@karatku.my.id?subject=${encodeURIComponent(`Masukan Karatku v${__APP_VERSION__}`)}`}
+            href={`mailto:halo@karatku.my.id?subject=${encodeURIComponent(`Karatku Feedback v${__APP_VERSION__}`)}`}
             className="ios-row flex min-h-[50px] items-center justify-between gap-3 px-4 py-2.5"
           >
             <div className="flex items-center gap-3">
@@ -632,7 +774,7 @@ export function SettingsView({
                 <MessageSquare className="h-4 w-4" />
               </span>
               <span className="text-[15px] text-[var(--ink)]">
-                Kirim Masukan &amp; Laporkan Bug
+                {pick("Kirim Masukan & Laporkan Bug", "Send Feedback & Report Bug")}
               </span>
             </div>
             <ChevronRight className="h-4 w-4 text-[var(--ink-tertiary)]" />
@@ -648,7 +790,7 @@ export function SettingsView({
                 <Shield className="h-4 w-4" />
               </span>
               <span className="text-[15px] text-[var(--ink)]">
-                Kebijakan Privasi
+                {pick("Kebijakan Privasi", "Privacy Policy")}
               </span>
             </div>
             <ChevronRight className="h-4 w-4 text-[var(--ink-tertiary)]" />
@@ -664,7 +806,7 @@ export function SettingsView({
                 <FileText className="h-4 w-4" />
               </span>
               <span className="text-[15px] text-[var(--ink)]">
-                Syarat &amp; Ketentuan
+                {pick("Syarat & Ketentuan", "Terms of Service")}
               </span>
             </div>
             <ChevronRight className="h-4 w-4 text-[var(--ink-tertiary)]" />
@@ -678,7 +820,10 @@ export function SettingsView({
           Karatku v{__APP_VERSION__}
         </p>
         <p className="mt-0.5 text-[11px] text-[var(--ink-tertiary)]">
-          Arsip privat &middot; karatku.my.id
+          {pick(
+            "Arsip privat · karatku.my.id",
+            "Private vault · karatku.my.id",
+          )}
         </p>
       </footer>
     </div>

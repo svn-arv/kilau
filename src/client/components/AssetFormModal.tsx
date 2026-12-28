@@ -26,14 +26,15 @@ import type {
   PriceSnapshotRow,
   StorageLocation,
 } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import { formatBytes } from "../lib/image";
 import {
-  BRAND_OPTIONS,
-  DOC_TYPE_LABELS,
-  GOLD_COLOR_OPTIONS,
-  JEWELRY_TYPE_OPTIONS,
+  getBrandOptions,
+  getDocTypeLabels,
+  getGoldColorOptions,
+  getJewelryTypeOptions,
+  getPriceSourceLabels,
   KARAT_OPTIONS,
-  PRICE_SOURCE_LABELS,
 } from "../lib/labels";
 import { CurrencyInput, DecimalInput } from "./FormattedInputs";
 import { IosToggle } from "./IosToggle";
@@ -149,6 +150,13 @@ export function AssetFormModal({
   onClose,
   onSave,
 }: AssetFormModalProps) {
+  const { locale, pick } = useI18n();
+  const brandOptions = getBrandOptions(locale);
+  const docTypeLabels = getDocTypeLabels(locale);
+  const goldColorOptions = getGoldColorOptions(locale);
+  const jewelryTypeOptions = getJewelryTypeOptions(locale);
+  const priceSourceLabels = getPriceSourceLabels(locale);
+
   const [initialSnapshot] = useState<string>(() =>
     JSON.stringify(buildInitialState(initial, defaultCategory)),
   );
@@ -178,7 +186,9 @@ export function AssetFormModal({
   function handleRequestClose() {
     if (
       isDirty &&
-      !window.confirm("Buang perubahan yang belum disimpan?")
+      !window.confirm(
+        pick("Buang perubahan yang belum disimpan?", "Discard unsaved changes?"),
+      )
     ) {
       return;
     }
@@ -295,15 +305,30 @@ export function AssetFormModal({
     setError(null);
 
     if (form.netGoldWeightG <= 0 || form.grossWeightG <= 0) {
-      setError("Berat emas harus lebih dari 0 gram.");
+      setError(
+        pick(
+          "Berat emas harus lebih dari 0 gram.",
+          "Gold weight must be greater than 0 grams.",
+        ),
+      );
       return;
     }
     if (form.netGoldWeightG > form.grossWeightG) {
-      setError("Berat bersih tidak boleh melebihi berat kotor.");
+      setError(
+        pick(
+          "Berat bersih tidak boleh melebihi berat kotor.",
+          "Net weight cannot exceed gross weight.",
+        ),
+      );
       return;
     }
     if (form.purityPct <= 0 || form.purityPct > 100) {
-      setError("Kadar harus di antara 0% sampai 100%.");
+      setError(
+        pick(
+          "Kadar harus di antara 0% sampai 100%.",
+          "Purity must be between 0% and 100%.",
+        ),
+      );
       return;
     }
 
@@ -317,7 +342,11 @@ export function AssetFormModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menyimpan aset.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : pick("Gagal menyimpan aset.", "Failed to save asset."),
+      );
     } finally {
       setSaving(false);
     }
@@ -343,10 +372,12 @@ export function AssetFormModal({
               onClick={handleRequestClose}
               className="ios-press min-w-[56px] text-left text-[16px] text-[var(--ink-secondary)]"
             >
-              Batal
+              {pick("Batal", "Cancel")}
             </button>
             <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
-              {initial ? "Edit Aset" : "Aset Baru"}
+              {initial
+                ? pick("Edit Aset", "Edit Asset")
+                : pick("Aset Baru", "New Asset")}
             </h2>
             <button
               type="submit"
@@ -354,7 +385,7 @@ export function AssetFormModal({
               disabled={saving}
               className="ios-press min-w-[56px] text-right text-[16px] font-semibold text-[var(--accent)] disabled:opacity-40"
             >
-              {saving ? "..." : "Simpan"}
+              {saving ? "..." : pick("Simpan", "Save")}
             </button>
           </div>
         </div>
@@ -371,7 +402,7 @@ export function AssetFormModal({
               onClick={() => setCategory("logam_mulia")}
               className="segmented-item"
             >
-              Logam Mulia
+              {pick("Logam Mulia", "Gold Bar")}
             </button>
             <button
               type="button"
@@ -379,14 +410,14 @@ export function AssetFormModal({
               onClick={() => setCategory("perhiasan")}
               className="segmented-item"
             >
-              Perhiasan Emas
+              {pick("Perhiasan Emas", "Gold Jewelry")}
             </button>
           </div>
 
           <section className="mineral-group space-y-3 p-4">
             <div>
               <label htmlFor="asset-name" className="group-label mb-1 block px-0.5">
-                Nama Aset
+                {pick("Nama Aset", "Asset Name")}
               </label>
               <input
                 id="asset-name"
@@ -395,8 +426,8 @@ export function AssetFormModal({
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder={
                   form.category === "logam_mulia"
-                    ? "Misal: Antam CertiCard 5g"
-                    : "Misal: Gelang rantai 18K"
+                    ? pick("Misal: Antam CertiCard 5g", "e.g. Antam CertiCard 5g")
+                    : pick("Misal: Gelang rantai 18K", "e.g. 18K chain bracelet")
                 }
                 className="mineral-input"
               />
@@ -409,8 +440,8 @@ export function AssetFormModal({
                   className="group-label mb-1 block px-0.5"
                 >
                   {form.category === "logam_mulia"
-                    ? "Berat (g)"
-                    : "Berat Bersih (g)"}
+                    ? pick("Berat (g)", "Weight (g)")
+                    : pick("Berat Bersih (g)", "Net Weight (g)")}
                 </label>
                 <DecimalInput
                   id="asset-net-weight"
@@ -427,7 +458,7 @@ export function AssetFormModal({
                           : prev.grossWeightG,
                     }));
                   }}
-                  placeholder="Contoh: 3"
+                  placeholder={pick("Contoh: 3", "e.g. 3")}
                 />
               </div>
 
@@ -437,7 +468,7 @@ export function AssetFormModal({
                     htmlFor="asset-gross-weight"
                     className="group-label mb-1 block px-0.5"
                   >
-                    Berat Kotor (g)
+                    {pick("Berat Kotor (g)", "Gross Weight (g)")}
                   </label>
                   <DecimalInput
                     id="asset-gross-weight"
@@ -446,7 +477,7 @@ export function AssetFormModal({
                     onChange={(val) =>
                       setForm({ ...form, grossWeightG: val ?? 0 })
                     }
-                    placeholder="Dengan batu"
+                    placeholder={pick("Dengan batu", "With stones")}
                   />
                 </div>
               ) : (
@@ -455,7 +486,7 @@ export function AssetFormModal({
                     htmlFor="asset-brand"
                     className="group-label mb-1 block px-0.5"
                   >
-                    Merek
+                    {pick("Merek", "Brand")}
                   </label>
                   <select
                     id="asset-brand"
@@ -465,7 +496,7 @@ export function AssetFormModal({
                     }
                     className="mineral-input"
                   >
-                    {BRAND_OPTIONS.map((opt) => (
+                    {brandOptions.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>
@@ -507,8 +538,11 @@ export function AssetFormModal({
               <div className="mb-1.5 flex items-baseline justify-between px-4">
                 <p className="group-label">
                   {form.category === "logam_mulia"
-                    ? `Jual & Buyback (${formatGrams(form.netGoldWeightG)})`
-                    : "Acuan 24K per 1 g"}
+                    ? pick(
+                        `Jual & Buyback (${formatGrams(form.netGoldWeightG)})`,
+                        `Sell & Buyback (${formatGrams(form.netGoldWeightG)})`,
+                      )
+                    : pick("Acuan 24K per 1 g", "24K Reference per 1 g")}
                 </p>
                 {priceDate && (
                   <span className="tnum text-[11px] text-[var(--ink-tertiary)]">
@@ -552,14 +586,14 @@ export function AssetFormModal({
                             {isSelected && (
                               <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
                             )}
-                            {PRICE_SOURCE_LABELS[row.source]}
+                            {priceSourceLabels[row.source]}
                           </p>
                           <p className="tnum text-[11px] text-[var(--ink-tertiary)]">
                             {row.matchType === "exact"
-                              ? "Tepat"
+                              ? pick("Tepat", "Exact")
                               : row.matchType === "estimated_from_1g"
-                                ? "Est. ×1g"
-                                : "Per gram"}
+                                ? pick("Est. ×1g", "Est. ×1g")
+                                : pick("Per gram", "Per gram")}
                             {row.spreadPct !== null
                               ? ` · ${row.spreadPct.toFixed(1)}%`
                               : ""}
@@ -567,7 +601,7 @@ export function AssetFormModal({
                         </div>
                         <div className="text-right">
                           <p className="text-[10px] text-[var(--ink-tertiary)]">
-                            Jual
+                            {pick("Jual", "Sell")}
                           </p>
                           <p className="tnum text-[12px] text-[var(--ink-secondary)]">
                             {row.sellValueIdr === null
@@ -595,8 +629,8 @@ export function AssetFormModal({
                   selectedBrandPrice?.sellValueIdr && (
                     <div className="flex items-center justify-between border-t border-[var(--sep)] bg-[var(--surface-subtle)] px-4 py-2.5">
                       <span className="text-[12px] text-[var(--ink-muted)]">
-                        Isi modal dari{" "}
-                        {form.brand ? PRICE_SOURCE_LABELS[form.brand] : ""}
+                        {pick("Isi modal dari", "Prefill cost from")}{" "}
+                        {form.brand ? priceSourceLabels[form.brand] : ""}
                       </span>
                       <button
                         type="button"
@@ -610,7 +644,7 @@ export function AssetFormModal({
                         }
                         className="ios-press rounded-full bg-[var(--basalt)] px-3 py-1 text-[11px] font-medium text-[#f4f6f4]"
                       >
-                        Pakai Harga Jual
+                        {pick("Pakai Harga Jual", "Use Sell Price")}
                       </button>
                     </div>
                   )}
@@ -619,9 +653,12 @@ export function AssetFormModal({
                   <div className="flex items-center justify-between gap-2 border-t border-[var(--sep)] bg-[var(--basalt)] px-4 py-2.5 text-[12px] text-[#f4f6f4]">
                     <span className="text-[var(--titanium-muted)]">
                       {form.buybackBasis === "invoice"
-                        ? "Basis nota toko"
-                        : `Basis pasar (${liveExplanation.pureGrams.toFixed(2)}g murni)`}
-                      {" · pot. "}
+                        ? pick("Basis nota toko", "Shop invoice basis")
+                        : pick(
+                            `Basis pasar (${liveExplanation.pureGrams.toFixed(2)}g murni)`,
+                            `Market basis (${liveExplanation.pureGrams.toFixed(2)}g pure)`,
+                          )}
+                      {pick(" · pot. ", " · cut ")}
                       {cutMode === "idr" && form.shopBuybackCutIdr !== null
                         ? formatIdr(form.shopBuybackCutIdr)
                         : `${liveExplanation.cutPctApplied}%`}
@@ -639,8 +676,8 @@ export function AssetFormModal({
           <section>
             <p className="group-label mb-1.5 px-4">
               {form.category === "logam_mulia"
-                ? "Detail Kepingan"
-                : "Detail Perhiasan & Buyback"}
+                ? pick("Detail Kepingan", "Bar Details")
+                : pick("Detail Perhiasan & Buyback", "Jewelry & Buyback Details")}
             </p>
             <div className="mineral-group space-y-3 p-4">
               {form.category === "logam_mulia" ? (
@@ -648,7 +685,7 @@ export function AssetFormModal({
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="group-label mb-1 block px-0.5">
-                        Seri
+                        {pick("Seri", "Series")}
                       </label>
                       <input
                         list="lm-series"
@@ -667,7 +704,7 @@ export function AssetFormModal({
                     </div>
                     <div>
                       <label className="group-label mb-1 block px-0.5">
-                        Tahun
+                        {pick("Tahun", "Year")}
                       </label>
                       <DecimalInput
                         allowEmpty
@@ -684,24 +721,30 @@ export function AssetFormModal({
                   </div>
                   <div>
                     <label className="group-label mb-1 block px-0.5">
-                      Nomor Seri (Opsional)
+                      {pick("Nomor Seri (Opsional)", "Serial Number (Optional)")}
                     </label>
                     <input
                       value={form.serialNumber ?? ""}
                       onChange={(e) =>
                         setForm({ ...form, serialNumber: e.target.value })
                       }
-                      placeholder="Tertera di belakang CertiCard"
+                      placeholder={pick(
+                        "Tertera di belakang CertiCard",
+                        "Printed on the back of CertiCard",
+                      )}
                       className="mineral-input font-mono-code"
                     />
                   </div>
                   <div className="flex items-center justify-between border-t border-[var(--sep)] pt-3">
                     <span className="text-[14px] text-[var(--ink)]">
-                      Kemasan CertiCard utuh
+                      {pick("Kemasan CertiCard utuh", "Packaging intact")}
                     </span>
                     <IosToggle
                       checked={form.packagingIntact}
-                      ariaLabel="Kemasan CertiCard utuh"
+                      ariaLabel={pick(
+                        "Kemasan CertiCard utuh",
+                        "CertiCard packaging intact",
+                      )}
                       onChange={(checked) =>
                         setForm({ ...form, packagingIntact: checked })
                       }
@@ -713,7 +756,7 @@ export function AssetFormModal({
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="group-label mb-1 block px-0.5">
-                        Jenis
+                        {pick("Jenis", "Type")}
                       </label>
                       <select
                         value={form.jewelryType ?? "cincin"}
@@ -725,7 +768,7 @@ export function AssetFormModal({
                         }
                         className="mineral-input"
                       >
-                        {JEWELRY_TYPE_OPTIONS.map((opt) => (
+                        {jewelryTypeOptions.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}
                           </option>
@@ -746,16 +789,18 @@ export function AssetFormModal({
                         }
                         className="mineral-input"
                       >
-                        <option value="owned">Dimiliki</option>
-                        <option value="pawned">Digadai</option>
+                        <option value="owned">{pick("Dimiliki", "Owned")}</option>
+                        <option value="pawned">{pick("Digadai", "Pawned")}</option>
                       </select>
                     </div>
                   </div>
 
                   <div>
-                    <p className="group-label mb-1.5 px-0.5">Warna Emas</p>
+                    <p className="group-label mb-1.5 px-0.5">
+                      {pick("Warna Emas", "Gold Color")}
+                    </p>
                     <div className="grid grid-cols-2 gap-2">
-                      {GOLD_COLOR_OPTIONS.map((opt) => {
+                      {goldColorOptions.map((opt) => {
                         const active = form.goldColor === opt.value;
                         return (
                           <button
@@ -787,13 +832,13 @@ export function AssetFormModal({
                   {/* Buyback Basis: Market vs Store Invoice */}
                   <div className="border-t border-[var(--sep)] pt-3">
                     <p className="group-label mb-1.5 px-0.5">
-                      Dasar Hitung Buyback
+                      {pick("Dasar Hitung Buyback", "Buyback Calculation Basis")}
                     </p>
                     <div className="segmented-track grid-cols-2">
                       {(
                         [
-                          ["market", "Harga Pasar 24K"],
-                          ["invoice", "Harga Nota Toko"],
+                          ["market", pick("Harga Pasar 24K", "24K Market Price")],
+                          ["invoice", pick("Harga Nota Toko", "Shop Invoice Price")],
                         ] as const
                       ).map(([basis, label]) => (
                         <button
@@ -814,16 +859,23 @@ export function AssetFormModal({
                     </div>
                     <p className="mt-1.5 px-0.5 text-[11px] text-[var(--ink-muted)]">
                       {form.buybackBasis === "invoice"
-                        ? "Buyback mengikuti harga beli di surat toko dikurangi potongan."
-                        : "Buyback mengikuti berat bersih × kadar × harga acuan 24K hari ini."}
+                        ? pick(
+                            "Buyback mengikuti harga beli di surat toko dikurangi potongan.",
+                            "Buyback follows the original receipt price minus the shop haircut.",
+                          )
+                        : pick(
+                            "Buyback mengikuti berat bersih × kadar × harga acuan 24K hari ini.",
+                            "Buyback follows net weight × purity × today's 24K reference rate.",
+                          )}
                     </p>
                   </div>
 
-                  {/* Purity (% or Karat) & Potongan Toko (% or Rp) */}
+                  {/* Purity (% or Karat) & Shop Cut (% or Rp) */}
                   <div className="grid grid-cols-2 items-start gap-3">
                     <div>
                       <label className="group-label mb-1 block px-0.5">
-                        Kadar ({kadarMode === "pct" ? "%" : "Karat"})
+                        {pick("Kadar", "Purity")} (
+                        {kadarMode === "pct" ? "%" : pick("Karat", "Karat")})
                       </label>
                       {kadarMode === "pct" ? (
                         <DecimalInput
@@ -890,7 +942,8 @@ export function AssetFormModal({
 
                     <div>
                       <label className="group-label mb-1 block px-0.5">
-                        Pot. Toko ({cutMode === "pct" ? "%" : "Rp"})
+                        {pick("Pot. Toko", "Shop Cut")} (
+                        {cutMode === "pct" ? "%" : "Rp"})
                       </label>
                       {cutMode === "pct" ? (
                         <DecimalInput
@@ -908,7 +961,7 @@ export function AssetFormModal({
                           onChange={(val) =>
                             setForm({ ...form, shopBuybackCutIdr: val })
                           }
-                          placeholder="Misal: 50.000"
+                          placeholder={pick("Misal: 50.000", "e.g. 50.000")}
                         />
                       )}
                       <div className="segmented-track mt-1.5 grid-cols-2">
@@ -935,11 +988,11 @@ export function AssetFormModal({
                   <div className="space-y-2.5 border-t border-[var(--sep)] pt-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[14px] text-[var(--ink)]">
-                        Memiliki surat toko
+                        {pick("Memiliki surat toko", "Has shop receipt")}
                       </span>
                       <IosToggle
                         checked={form.hasReceipt}
-                        ariaLabel="Memiliki surat toko"
+                        ariaLabel={pick("Memiliki surat toko", "Has shop receipt")}
                         onChange={(checked) =>
                           setForm({ ...form, hasReceipt: checked })
                         }
@@ -949,18 +1002,23 @@ export function AssetFormModal({
                       (form.shopBuybackCutPct !== null ||
                         form.shopBuybackCutIdr !== null) && (
                         <p className="rounded-xl bg-[var(--hematite-bg)] px-3 py-2 text-[12px] text-[var(--hematite)]">
-                          Tanpa surat toko, potongan khusus item diabaikan dan
-                          default tanpa surat diterapkan.
+                          {pick(
+                            "Tanpa surat toko, potongan khusus item diabaikan dan default tanpa surat diterapkan.",
+                            "Without a receipt, item-specific cuts are ignored and the default no-receipt haircut applies.",
+                          )}
                         </p>
                       )}
                     {zakatEnabled && (
                       <div className="flex items-center justify-between">
                         <span className="text-[14px] text-[var(--ink)]">
-                          Dipakai sehari-hari (Zakat)
+                          {pick(
+                            "Dipakai sehari-hari (Zakat)",
+                            "Worn daily (Zakat)",
+                          )}
                         </span>
                         <IosToggle
                           checked={form.isDailyWear}
-                          ariaLabel="Dipakai sehari-hari"
+                          ariaLabel={pick("Dipakai sehari-hari", "Worn daily")}
                           onChange={(checked) =>
                             setForm({ ...form, isDailyWear: checked })
                           }
@@ -975,12 +1033,14 @@ export function AssetFormModal({
 
           {/* Purchase info */}
           <section>
-            <p className="group-label mb-1.5 px-4">Pembelian &amp; Lokasi</p>
+            <p className="group-label mb-1.5 px-4">
+              {pick("Pembelian & Lokasi", "Purchase & Location")}
+            </p>
             <div className="mineral-group space-y-3 p-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="group-label mb-1 block px-0.5">
-                    Harga Beli (Rp)
+                    {pick("Harga Beli (Rp)", "Purchase Price (Rp)")}
                   </label>
                   <CurrencyInput
                     required
@@ -994,7 +1054,7 @@ export function AssetFormModal({
                 {form.category === "perhiasan" ? (
                   <div>
                     <label className="group-label mb-1 block px-0.5">
-                      Ongkos Bikin (Rp)
+                      {pick("Ongkos Bikin (Rp)", "Making Fee (Rp)")}
                     </label>
                     <CurrencyInput
                       value={form.makingFeeIdr}
@@ -1007,7 +1067,7 @@ export function AssetFormModal({
                 ) : (
                   <div>
                     <label className="group-label mb-1 block px-0.5">
-                      Tanggal Beli
+                      {pick("Tanggal Beli", "Purchase Date")}
                     </label>
                     <input
                       type="date"
@@ -1026,7 +1086,7 @@ export function AssetFormModal({
                 {form.category === "perhiasan" && (
                   <div>
                     <label className="group-label mb-1 block px-0.5">
-                      Tanggal Beli
+                      {pick("Tanggal Beli", "Purchase Date")}
                     </label>
                     <input
                       type="date"
@@ -1041,7 +1101,7 @@ export function AssetFormModal({
                 )}
                 <div>
                   <label className="group-label mb-1 block px-0.5">
-                    No. Surat
+                    {pick("No. Surat", "Invoice No.")}
                   </label>
                   <input
                     value={form.invoiceNumber ?? ""}
@@ -1067,8 +1127,8 @@ export function AssetFormModal({
                       }
                       className="mineral-input"
                     >
-                      <option value="owned">Dimiliki</option>
-                      <option value="pawned">Digadai</option>
+                      <option value="owned">{pick("Dimiliki", "Owned")}</option>
+                      <option value="pawned">{pick("Digadai", "Pawned")}</option>
                     </select>
                   </div>
                 )}
@@ -1077,7 +1137,7 @@ export function AssetFormModal({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="group-label mb-1 block px-0.5">
-                    Lokasi Simpan
+                    {pick("Lokasi Simpan", "Storage Location")}
                   </label>
                   <select
                     value={form.storageLocationId ?? ""}
@@ -1089,7 +1149,9 @@ export function AssetFormModal({
                     }
                     className="mineral-input"
                   >
-                    <option value="">Belum dipilih</option>
+                    <option value="">
+                      {pick("Belum dipilih", "Not selected")}
+                    </option>
                     {locations.map((loc) => (
                       <option key={loc.id} value={loc.id}>
                         {loc.name}
@@ -1099,14 +1161,14 @@ export function AssetFormModal({
                 </div>
                 <div>
                   <label className="group-label mb-1 block px-0.5">
-                    Toko / Penjual
+                    {pick("Toko / Penjual", "Shop / Seller")}
                   </label>
                   <input
                     value={form.sellerName ?? ""}
                     onChange={(e) =>
                       setForm({ ...form, sellerName: e.target.value })
                     }
-                    placeholder="Butik / toko emas"
+                    placeholder={pick("Butik / toko emas", "Boutique / gold shop")}
                     className="mineral-input"
                   />
                 </div>
@@ -1117,10 +1179,13 @@ export function AssetFormModal({
           {/* Embedded Surat & Photo Picker */}
           <section>
             <div className="mb-1.5 flex items-baseline justify-between px-4">
-              <p className="group-label">Lampiran Surat &amp; Foto</p>
+              <p className="group-label">
+                {pick("Lampiran Surat & Foto", "Receipts & Photos")}
+              </p>
               {initial && initial.documents.length > 0 && (
                 <span className="tnum text-[11px] text-[var(--ink-tertiary)]">
-                  {initial.documents.length} tersimpan
+                  {initial.documents.length}{" "}
+                  {pick("tersimpan", "saved")}
                 </span>
               )}
             </div>
@@ -1135,10 +1200,10 @@ export function AssetFormModal({
                       <Paperclip className="h-4 w-4 text-[var(--accent)]" />
                       <span>
                         {type === "receipt"
-                          ? "Surat"
+                          ? pick("Surat", "Receipt")
                           : type === "item_photo"
-                            ? "Foto"
-                            : "Sertifikat"}
+                            ? pick("Foto", "Photo")
+                            : pick("Sertifikat", "Certificate")}
                       </span>
                       <input
                         type="file"
@@ -1156,7 +1221,10 @@ export function AssetFormModal({
 
               <label className="btn-tinted flex cursor-pointer items-center justify-center gap-2 text-[14px]">
                 <Camera className="h-4 w-4" />
-                Ambil foto surat dengan kamera
+                {pick(
+                  "Ambil foto surat dengan kamera",
+                  "Capture receipt with camera",
+                )}
                 <input
                   type="file"
                   accept="image/*"
@@ -1191,7 +1259,7 @@ export function AssetFormModal({
                         )}
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-medium text-[var(--ink)]">
-                            {DOC_TYPE_LABELS[item.docType]}
+                            {docTypeLabels[item.docType]}
                           </p>
                           <p className="tnum truncate text-[11px] text-[var(--ink-muted)]">
                             {item.file.name} &middot;{" "}
@@ -1202,7 +1270,7 @@ export function AssetFormModal({
                           type="button"
                           onClick={() => removeQueuedFile(item.id)}
                           className="ios-press flex h-8 w-8 items-center justify-center rounded-full text-[var(--hematite)] hover:bg-[var(--hematite-bg)]"
-                          aria-label="Hapus lampiran"
+                          aria-label={pick("Hapus lampiran", "Remove attachment")}
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -1215,13 +1283,18 @@ export function AssetFormModal({
           </section>
 
           <section>
-            <p className="group-label mb-1.5 px-4">Catatan</p>
+            <p className="group-label mb-1.5 px-4">
+              {pick("Catatan", "Notes")}
+            </p>
             <div className="mineral-group p-3.5">
               <textarea
                 rows={2}
                 value={form.notes ?? ""}
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                placeholder="Catatan tambahan (tanpa alamat rumah)"
+                placeholder={pick(
+                  "Catatan tambahan (tanpa alamat rumah)",
+                  "Extra notes (avoid home addresses)",
+                )}
                 className="mineral-input"
               />
             </div>
@@ -1240,11 +1313,14 @@ export function AssetFormModal({
           >
             {saving
               ? pendingDocs.length > 0
-                ? "Menyimpan & mengunggah..."
-                : "Menyimpan..."
+                ? pick("Menyimpan & mengunggah...", "Saving & uploading...")
+                : pick("Menyimpan...", "Saving...")
               : pendingDocs.length > 0
-                ? `Simpan Aset (${pendingDocs.length} Lampiran)`
-                : "Simpan Aset"}
+                ? pick(
+                    `Simpan Aset (${pendingDocs.length} Lampiran)`,
+                    `Save Asset (${pendingDocs.length} File(s))`,
+                  )
+                : pick("Simpan Aset", "Save Asset")}
           </button>
         </form>
       </div>

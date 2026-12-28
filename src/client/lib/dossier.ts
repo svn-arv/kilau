@@ -4,13 +4,14 @@ import {
   formatIdr,
   getWibDateIso,
 } from "../../shared/gold";
+import type { Locale } from "../../shared/i18n";
 import {
   estimateAssetBuybackIdr,
   type PortfolioSummary,
   type ValuationSettings,
 } from "../../shared/portfolio";
 import type { FullAsset, PriceSnapshotRow, StorageLocation } from "./api";
-import { BRAND_LABELS, STATUS_LABELS } from "./labels";
+import { getBrandLabels, getStatusLabels } from "./labels";
 
 function escapeHtml(raw: string): string {
   return raw
@@ -30,9 +31,15 @@ export interface DossierInput {
   settings: ValuationSettings;
   zakatEnabled: boolean;
   generatedDate?: string;
+  locale?: Locale;
+  familyNote?: string;
 }
 
 export function buildVaultDossierHtml(input: DossierInput): string {
+  const locale: Locale = input.locale ?? "id";
+  const isEn = locale === "en";
+  const brandLabels = getBrandLabels(locale);
+  const statusLabels = getStatusLabels(locale);
   const dateStr = input.generatedDate ?? getWibDateIso();
   const locById = new Map(input.locations.map((l) => [l.id, l.name]));
   const activeAssets = input.assets.filter(
@@ -42,8 +49,11 @@ export function buildVaultDossierHtml(input: DossierInput): string {
   const groupedByLoc = new Map<string, FullAsset[]>();
   for (const asset of activeAssets) {
     const locName = asset.storageLocationId
-      ? (locById.get(asset.storageLocationId) ?? "Lokasi Lain")
-      : "Belum Ditentukan";
+      ? (locById.get(asset.storageLocationId) ??
+        (isEn ? "Other Location" : "Lokasi Lain"))
+      : isEn
+        ? "Unassigned"
+        : "Belum Ditentukan";
     const list = groupedByLoc.get(locName) ?? [];
     list.push(asset);
     groupedByLoc.set(locName, list);
@@ -65,7 +75,7 @@ export function buildVaultDossierHtml(input: DossierInput): string {
           );
           const metaParts: string[] = [];
           if (asset.category === "logam_mulia" && asset.details.brand) {
-            metaParts.push(BRAND_LABELS[asset.details.brand]);
+            metaParts.push(brandLabels[asset.details.brand]);
           }
           if (asset.details.karatLabel) {
             metaParts.push(asset.details.karatLabel);
@@ -76,13 +86,21 @@ export function buildVaultDossierHtml(input: DossierInput): string {
             metaParts.push(`SN: ${asset.details.serialNumber}`);
           }
           if (asset.details.invoiceNumber) {
-            metaParts.push(`Nota: ${asset.details.invoiceNumber}`);
+            metaParts.push(
+              `${isEn ? "Invoice" : "Nota"}: ${asset.details.invoiceNumber}`,
+            );
           }
           const receiptLabel = asset.details.hasReceipt
             ? asset.documents.some((d) => d.doc_type === "receipt")
-              ? "Ada (terarsip)"
-              : "Ada (fisik)"
-            : "Tanpa surat";
+              ? isEn
+                ? "Yes (archived)"
+                : "Ada (terarsip)"
+              : isEn
+                ? "Yes (physical)"
+                : "Ada (fisik)"
+            : isEn
+              ? "No receipt"
+              : "Tanpa surat";
 
           return `
             <tr>
@@ -92,9 +110,9 @@ export function buildVaultDossierHtml(input: DossierInput): string {
                 <div class="item-meta">${escapeHtml(metaParts.join(" · "))}</div>
                 ${asset.notes ? `<div class="item-note">${escapeHtml(asset.notes)}</div>` : ""}
               </td>
-              <td>${escapeHtml(STATUS_LABELS[asset.status])}</td>
+              <td>${escapeHtml(statusLabels[asset.status])}</td>
               <td class="num">${escapeHtml(formatGrams(asset.details.netGoldWeightG))}<div class="item-meta">24K: ${escapeHtml(formatGrams(pureG))}</div></td>
-              <td>${escapeHtml(receiptLabel)}<div class="item-meta">${asset.documents.length} lampiran</div></td>
+              <td>${escapeHtml(receiptLabel)}<div class="item-meta">${asset.documents.length} ${isEn ? "file(s)" : "lampiran"}</div></td>
               <td class="num">${escapeHtml(formatIdr(Math.round(buyback)))}</td>
             </tr>
           `;
@@ -103,16 +121,16 @@ export function buildVaultDossierHtml(input: DossierInput): string {
 
       return `
         <section class="loc-section">
-          <h2>${escapeHtml(locName)} <span class="count">(${items.length} item)</span></h2>
+          <h2>${escapeHtml(locName)} <span class="count">(${items.length} ${isEn ? "item(s)" : "item"})</span></h2>
           <table>
             <thead>
               <tr>
                 <th style="width:28px">#</th>
-                <th>Aset &amp; Identitas</th>
+                <th>${isEn ? "Asset & Identity" : "Aset &amp; Identitas"}</th>
                 <th>Status</th>
-                <th class="num">Berat</th>
-                <th>Surat</th>
-                <th class="num">Est. Buyback</th>
+                <th class="num">${isEn ? "Weight" : "Berat"}</th>
+                <th>${isEn ? "Receipt" : "Surat"}</th>
+                <th class="num">${isEn ? "Est. Buyback" : "Est. Buyback"}</th>
               </tr>
             </thead>
             <tbody>${rows}</tbody>
@@ -122,21 +140,37 @@ export function buildVaultDossierHtml(input: DossierInput): string {
     })
     .join("");
 
+  const trimmedNote = input.familyNote?.trim() ?? "";
+  const familyNoteSection = trimmedNote
+    ? `
+      <section class="family-note-box">
+        <h3>${isEn ? "Note for Family & Heirs" : "Catatan untuk Keluarga / Ahli Waris"}</h3>
+        <p>${escapeHtml(trimmedNote).replace(/\r?\n/g, "<br />")}</p>
+      </section>
+    `
+    : "";
+
   const zakatSection = input.zakatEnabled
     ? `
       <section class="zakat-box">
-        <h3>Ringkasan Zakat Emas (Nisab 85 g 24K · Haul 1 Tahun)</h3>
+        <h3>${isEn ? "Gold Zakat Summary (Nisab 85 g 24K · 1-Year Haul)" : "Ringkasan Zakat Emas (Nisab 85 g 24K · Haul 1 Tahun)"}</h3>
         <div class="grid-3">
           <div>
-            <div class="k">Emas Murni Memenuhi Haul</div>
+            <div class="k">${isEn ? "Haul-Eligible Pure Gold" : "Emas Murni Memenuhi Haul"}</div>
             <div class="v">${escapeHtml(formatGrams(input.summary.zakat.eligiblePureGrams))}</div>
           </div>
           <div>
-            <div class="k">Status Nisab</div>
-            <div class="v">${input.summary.zakat.meetsNisab ? "Wajib Zakat (2,5%)" : `${Math.min(100, input.summary.zakat.nisabProgressPct).toFixed(1)}% dari 85 g`}</div>
+            <div class="k">${isEn ? "Nisab Status" : "Status Nisab"}</div>
+            <div class="v">${
+              input.summary.zakat.meetsNisab
+                ? isEn
+                  ? "Zakat Due (2.5%)"
+                  : "Wajib Zakat (2,5%)"
+                : `${Math.min(100, input.summary.zakat.nisabProgressPct).toFixed(1)}% ${isEn ? "of 85 g" : "dari 85 g"}`
+            }</div>
           </div>
           <div>
-            <div class="k">Estimasi Zakat</div>
+            <div class="k">${isEn ? "Estimated Zakat" : "Estimasi Zakat"}</div>
             <div class="v">${escapeHtml(formatIdr(Math.round(input.summary.zakat.zakatDueIdr)))}</div>
           </div>
         </div>
@@ -145,11 +179,11 @@ export function buildVaultDossierHtml(input: DossierInput): string {
     : "";
 
   return `<!doctype html>
-<html lang="id">
+<html lang="${isEn ? "en" : "id"}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dossier Brankas Karatku — ${escapeHtml(dateStr)}</title>
+  <title>${isEn ? "Karatku Vault Dossier" : "Dossier Brankas Karatku"} — ${escapeHtml(dateStr)}</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -220,6 +254,16 @@ export function buildVaultDossierHtml(input: DossierInput): string {
       background: #fdfbfc;
     }
     .zakat-box h3 { margin: 0 0 8px; font-size: 12px; color: #944b56; }
+    .family-note-box {
+      border: 1px solid #e7d5d8;
+      border-left: 3px solid #944b56;
+      border-radius: 10px;
+      padding: 11px 14px;
+      margin-bottom: 16px;
+      background: #fdf9fa;
+    }
+    .family-note-box h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #944b56; }
+    .family-note-box p { margin: 0; font-size: 12px; color: #27272a; line-height: 1.5; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .footer {
       margin-top: 24px;
@@ -255,46 +299,47 @@ export function buildVaultDossierHtml(input: DossierInput): string {
 </head>
 <body>
   <div class="print-bar">
-    <button class="print-btn" onclick="window.print()">Cetak / Simpan sebagai PDF</button>
+    <button class="print-btn" onclick="window.print()">${isEn ? "Print / Save as PDF" : "Cetak / Simpan sebagai PDF"}</button>
   </div>
   <header class="header">
     <div>
-      <div class="brand">Karatku — Dossier Brankas &amp; Waris</div>
-      <div class="sub">Dokumen inventaris pribadi logam mulia &amp; perhiasan emas · Rahasia</div>
+      <div class="brand">${isEn ? "Karatku — Vault &amp; Estate Dossier" : "Karatku — Dossier Brankas &amp; Waris"}</div>
+      <div class="sub">${isEn ? "Private physical gold &amp; jewelry inventory · Confidential" : "Dokumen inventaris pribadi logam mulia &amp; perhiasan emas · Rahasia"}</div>
     </div>
     <div class="meta">
-      <div><strong>Pemilik:</strong> ${escapeHtml(input.ownerLabel)}</div>
-      <div><strong>Tanggal:</strong> ${escapeHtml(dateStr)} (WIB)</div>
-      <div><strong>Acuan 24K:</strong> ${escapeHtml(formatIdr(Math.round(input.summary.ref24kBuybackIdr)))}/g</div>
+      <div><strong>${isEn ? "Owner:" : "Pemilik:"}</strong> ${escapeHtml(input.ownerLabel)}</div>
+      <div><strong>${isEn ? "Date:" : "Tanggal:"}</strong> ${escapeHtml(dateStr)} (WIB)</div>
+      <div><strong>${isEn ? "24K Ref:" : "Acuan 24K:"}</strong> ${escapeHtml(formatIdr(Math.round(input.summary.ref24kBuybackIdr)))}/g</div>
     </div>
   </header>
 
   <section class="summary">
     <div class="card">
-      <div class="k">Estimasi Buyback</div>
+      <div class="k">${isEn ? "Est. Buyback" : "Estimasi Buyback"}</div>
       <div class="v">${escapeHtml(formatIdr(Math.round(input.summary.totalBuybackIdr)))}</div>
     </div>
     <div class="card">
-      <div class="k">Total Modal Beli</div>
+      <div class="k">${isEn ? "Total Cost Basis" : "Total Modal Beli"}</div>
       <div class="v">${escapeHtml(formatIdr(Math.round(input.summary.totalCostIdr)))}</div>
     </div>
     <div class="card">
-      <div class="k">Berat Fisik / 24K</div>
+      <div class="k">${isEn ? "Physical / 24K" : "Berat Fisik / 24K"}</div>
       <div class="v">${escapeHtml(formatGrams(input.summary.totalPhysicalGrams))}</div>
-      <div class="item-meta">Setara 24K: ${escapeHtml(formatGrams(input.summary.totalPureGrams))}</div>
+      <div class="item-meta">${isEn ? "24K eq:" : "Setara 24K:"} ${escapeHtml(formatGrams(input.summary.totalPureGrams))}</div>
     </div>
     <div class="card">
-      <div class="k">Jumlah Aset Aktif</div>
-      <div class="v">${activeAssets.length} item</div>
-      <div class="item-meta">${input.summary.lmCount} LM · ${input.summary.jewelryCount} perhiasan</div>
+      <div class="k">${isEn ? "Active Assets" : "Jumlah Aset Aktif"}</div>
+      <div class="v">${activeAssets.length} ${isEn ? "item(s)" : "item"}</div>
+      <div class="item-meta">${input.summary.lmCount} ${isEn ? "bar" : "LM"} · ${input.summary.jewelryCount} ${isEn ? "jewelry" : "perhiasan"}</div>
     </div>
   </section>
 
-  ${locationSections || '<p style="color:#66666f">Belum ada aset aktif yang tercatat.</p>'}
+  ${familyNoteSection}
+  ${locationSections || `<p style="color:#66666f">${isEn ? "No active assets recorded yet." : "Belum ada aset aktif yang tercatat."}</p>`}
   ${zakatSection}
 
   <footer class="footer">
-    <span>Catatan untuk keluarga / ahli waris: simpan dokumen ini bersama surat &amp; sertifikat asli di tempat aman.</span>
+    <span>${isEn ? "Note for family &amp; heirs: store this dossier together with original receipts &amp; certificates in a safe place." : "Catatan untuk keluarga / ahli waris: simpan dokumen ini bersama surat &amp; sertifikat asli di tempat aman."}</span>
     <span>karatku.my.id</span>
   </footer>
 </body>

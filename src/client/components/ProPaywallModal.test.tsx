@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveEntitlement } from "../../shared/entitlements";
+import { I18nProvider } from "../lib/i18n";
 import { ProPaywallModal } from "./ProPaywallModal";
 
 afterEach(() => {
@@ -62,5 +63,29 @@ describe("ProPaywallModal", () => {
         screen.getByRole("link", { name: /halo@karatku\.my\.id/ }),
       ).toBeTruthy();
     });
+  });
+
+  it("shows gold-gram ROI context, comparison matrix, and English copy under EN locale", () => {
+    render(
+      <I18nProvider initialLocale="en">
+        <ProPaywallModal
+          isGuest={true}
+          entitlement={resolveEntitlement(null, new Date(), "en")}
+          vaultValueIdr={50_000_000}
+          ref24kBuybackIdr={2_000_000}
+          activeAssetCount={7}
+          onClose={vi.fn()}
+          onStartTrialSignIn={vi.fn()}
+          onStartCheckout={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByText(/Protect your Rp\s*50\.000\.000 vault/i)).toBeTruthy();
+    expect(screen.getByText(/0\.07 g gold\/yr/i)).toBeTruthy();
+    expect(screen.getByText(/0\.3% of vault \(7 items\)/i)).toBeTruthy();
+    expect(screen.getByText("Cash-Out Optimizer (What to Sell)")).toBeTruthy();
+    expect(screen.getByText("Comparison")).toBeTruthy();
+    expect(screen.getByText("Founding Pro (One-Time)")).toBeTruthy();
   });
 });

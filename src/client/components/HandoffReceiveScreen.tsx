@@ -9,11 +9,12 @@ import {
 } from "../../shared/gold";
 import type { ValuationSettings } from "../../shared/portfolio";
 import type { PriceSnapshotRow } from "../lib/api";
+import { LanguageTogglePill, useI18n } from "../lib/i18n";
 import {
-  BRAND_LABELS,
-  CATEGORY_LABELS,
-  GOLD_COLOR_LABELS,
-  JEWELRY_TYPE_LABELS,
+  getBrandLabels,
+  getCategoryLabels,
+  getGoldColorLabels,
+  getJewelryTypeLabels,
 } from "../lib/labels";
 import type { HandoffAssetPayload } from "../lib/shareGold";
 import { BrandSeal } from "./BrandSeal";
@@ -35,6 +36,12 @@ export function HandoffReceiveScreen({
   onImportAsset,
   onOpenVault,
 }: HandoffReceiveScreenProps) {
+  const { locale, pick } = useI18n();
+  const brandLabels = getBrandLabels(locale);
+  const categoryLabels = getCategoryLabels(locale);
+  const goldColorLabels = getGoldColorLabels(locale);
+  const jewelryTypeLabels = getJewelryTypeLabels(locale);
+
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,17 +49,25 @@ export function HandoffReceiveScreen({
   if (!payload) {
     return (
       <div className="flex min-h-[100dvh] flex-col items-center justify-center px-5">
+        <div className="mb-4">
+          <LanguageTogglePill />
+        </div>
         <div className="animate-view mineral-group w-full max-w-sm space-y-4 p-6 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--hematite-bg)] text-[var(--hematite)]">
             <AlertCircle className="h-6 w-6" />
           </div>
           <div>
             <h1 className="text-[18px] font-semibold text-[var(--ink)]">
-              Tautan serah terima tidak valid
+              {pick(
+                "Tautan serah terima tidak valid",
+                "Invalid handoff link",
+              )}
             </h1>
             <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-              Tautan catatan emas tidak lengkap atau rusak. Minta pengirim
-              mengirim ulang tautan dari Karatku.
+              {pick(
+                "Tautan catatan emas tidak lengkap atau rusak. Minta pengirim mengirim ulang tautan dari Karatku.",
+                "This gold record link is incomplete or corrupted. Ask the sender to share it again from Karatku.",
+              )}
             </p>
           </div>
           <button
@@ -60,7 +75,7 @@ export function HandoffReceiveScreen({
             onClick={onOpenVault}
             className="btn-primary w-full text-[15px]"
           >
-            Buka Karatku
+            {pick("Buka Karatku", "Open Karatku")}
           </button>
         </div>
       </div>
@@ -104,7 +119,10 @@ export function HandoffReceiveScreen({
       setError(
         err instanceof Error
           ? err.message
-          : "Gagal menyimpan aset ke brankas Anda.",
+          : pick(
+              "Gagal menyimpan aset ke brankas Anda.",
+              "Failed to save asset to your vault.",
+            ),
       );
     } finally {
       setImporting(false);
@@ -112,13 +130,17 @@ export function HandoffReceiveScreen({
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col justify-between px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+2rem)]">
+    <div className="flex min-h-[100dvh] flex-col justify-between px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+1.5rem)]">
+      <div className="mx-auto flex w-full max-w-sm justify-end">
+        <LanguageTogglePill />
+      </div>
+
       <div className="animate-view mx-auto flex w-full max-w-sm flex-1 flex-col justify-center space-y-4">
         <div className="flex flex-col items-center text-center">
           <BrandSeal size="md" />
           <p className="mt-2.5 inline-flex items-center gap-1.5 text-[12px] font-medium uppercase tracking-[0.08em] text-[var(--accent)]">
             <Send className="h-3.5 w-3.5" />
-            Serah Terima Catatan Emas
+            {pick("Serah Terima Catatan Emas", "Gold Record Handoff")}
           </p>
         </div>
 
@@ -126,51 +148,59 @@ export function HandoffReceiveScreen({
           <div>
             {payload.recipientName && (
               <p className="text-[12px] text-[var(--ink-muted)]">
-                Untuk{" "}
+                {pick("Untuk", "For")}{" "}
                 <strong className="font-medium text-[var(--ink)]">
                   {payload.recipientName}
                 </strong>
-                {payload.senderName ? ` · dari ${payload.senderName}` : ""}
+                {payload.senderName
+                  ? pick(` · dari ${payload.senderName}`, ` · from ${payload.senderName}`)
+                  : ""}
               </p>
             )}
             <h1 className="mt-1 text-[22px] font-semibold leading-snug tracking-[-0.02em] text-[var(--ink)]">
               {asset.name}
             </h1>
             <p className="mt-0.5 text-[13px] text-[var(--ink-muted)]">
-              {CATEGORY_LABELS[asset.category]}
-              {asset.brand ? ` · ${BRAND_LABELS[asset.brand]}` : ""}
-              {asset.jewelryType ? ` · ${JEWELRY_TYPE_LABELS[asset.jewelryType]}` : ""}
-              {asset.goldColor ? ` · ${GOLD_COLOR_LABELS[asset.goldColor]}` : ""}
+              {categoryLabels[asset.category]}
+              {asset.brand ? ` · ${brandLabels[asset.brand]}` : ""}
+              {asset.jewelryType ? ` · ${jewelryTypeLabels[asset.jewelryType]}` : ""}
+              {asset.goldColor ? ` · ${goldColorLabels[asset.goldColor]}` : ""}
             </p>
           </div>
 
           <div className="rounded-2xl bg-[var(--surface-subtle)] p-3.5">
             <p className="text-[11px] uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-              Estimasi Buyback Hari Ini
+              {pick("Estimasi Buyback Hari Ini", "Estimated Buyback Today")}
             </p>
             <p className="tnum mt-1 text-[24px] font-semibold tracking-[-0.025em] text-[var(--ink)]">
               {estimatedBuybackIdr > 0
                 ? formatIdr(Math.round(estimatedBuybackIdr))
-                : "Memuat harga..."}
+                : pick("Memuat harga...", "Loading price...")}
             </p>
           </div>
 
           <dl className="divide-y divide-[var(--sep)] text-[13px]">
             <div className="flex justify-between py-2">
-              <dt className="text-[var(--ink-muted)]">Berat Bersih / 24K</dt>
+              <dt className="text-[var(--ink-muted)]">
+                {pick("Berat Bersih / 24K", "Net Weight / 24K")}
+              </dt>
               <dd className="tnum font-medium text-[var(--ink)]">
                 {formatGrams(asset.netGoldWeightG)} ({formatGrams(pureGrams)})
               </dd>
             </div>
             <div className="flex justify-between py-2">
-              <dt className="text-[var(--ink-muted)]">Kadar</dt>
+              <dt className="text-[var(--ink-muted)]">
+                {pick("Kadar", "Purity")}
+              </dt>
               <dd className="tnum font-medium text-[var(--ink)]">
                 {asset.karatLabel ?? `${asset.purityPct}%`} ({asset.purityPct}%)
               </dd>
             </div>
             {asset.serialNumber && (
               <div className="flex justify-between py-2">
-                <dt className="text-[var(--ink-muted)]">Nomor Seri</dt>
+                <dt className="text-[var(--ink-muted)]">
+                  {pick("Nomor Seri", "Serial Number")}
+                </dt>
                 <dd className="font-mono-code font-medium text-[var(--ink)]">
                   {asset.serialNumber}
                 </dd>
@@ -178,7 +208,9 @@ export function HandoffReceiveScreen({
             )}
             {asset.sellerName && (
               <div className="flex justify-between py-2">
-                <dt className="text-[var(--ink-muted)]">Toko / Penjual</dt>
+                <dt className="text-[var(--ink-muted)]">
+                  {pick("Toko / Penjual", "Shop / Seller")}
+                </dt>
                 <dd className="font-medium text-[var(--ink)]">
                   {asset.sellerName}
                 </dd>
@@ -186,14 +218,18 @@ export function HandoffReceiveScreen({
             )}
             {asset.purchasePriceIdr > 0 && (
               <div className="flex justify-between py-2">
-                <dt className="text-[var(--ink-muted)]">Harga Beli</dt>
+                <dt className="text-[var(--ink-muted)]">
+                  {pick("Harga Beli", "Purchase Price")}
+                </dt>
                 <dd className="tnum font-medium text-[var(--ink)]">
                   {formatIdr(asset.purchasePriceIdr)}
                 </dd>
               </div>
             )}
             <div className="flex justify-between py-2">
-              <dt className="text-[var(--ink-muted)]">Tanggal Perolehan</dt>
+              <dt className="text-[var(--ink-muted)]">
+                {pick("Tanggal Perolehan", "Acquired Date")}
+              </dt>
               <dd className="tnum font-medium text-[var(--ink)]">
                 {asset.acquiredAt}
               </dd>
@@ -212,14 +248,17 @@ export function HandoffReceiveScreen({
                 <CheckCircle2 className="h-5 w-5" />
               </div>
               <p className="text-[14px] font-medium text-[var(--ink)]">
-                Catatan aset berhasil ditambahkan ke brankas Anda!
+                {pick(
+                  "Catatan aset berhasil ditambahkan ke brankas Anda!",
+                  "Asset record saved to your vault!",
+                )}
               </p>
               <button
                 type="button"
                 onClick={onOpenVault}
                 className="btn-primary w-full text-[15px]"
               >
-                Buka Brankas Saya
+                {pick("Buka Brankas Saya", "Open My Vault")}
               </button>
             </div>
           ) : (
@@ -232,15 +271,21 @@ export function HandoffReceiveScreen({
               >
                 <Plus className="h-4 w-4" />
                 {importing
-                  ? "Menyimpan..."
-                  : "Terima & Catat ke Brankas Saya"}
+                  ? pick("Menyimpan...", "Saving...")
+                  : pick(
+                      "Terima & Catat ke Brankas Saya",
+                      "Accept & Save to My Vault",
+                    )}
               </button>
               <button
                 type="button"
                 onClick={onOpenVault}
                 className="btn-secondary w-full text-[14px]"
               >
-                Buka Brankas Tanpa Menyimpan
+                {pick(
+                  "Buka Brankas Tanpa Menyimpan",
+                  "Open Vault Without Saving",
+                )}
               </button>
             </div>
           )}
@@ -254,8 +299,10 @@ export function HandoffReceiveScreen({
       </div>
 
       <footer className="mt-6 text-center text-[11px] text-[var(--ink-tertiary)]">
-        Serah terima catatan non-kustodial · pastikan emas fisik &amp; surat
-        aslinya juga diterima · karatku.my.id
+        {pick(
+          "Serah terima catatan non-kustodial · pastikan emas fisik & surat aslinya juga diterima · karatku.my.id",
+          "Non-custodial record handoff · verify physical gold & original receipt in person · karatku.my.id",
+        )}
       </footer>
     </div>
   );

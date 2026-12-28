@@ -13,6 +13,7 @@ import {
   getAuthConfirmCopy,
   type AuthConfirmRoute,
 } from "../lib/authConfirm";
+import { useI18n } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
 import { BrandSeal } from "./BrandSeal";
 
@@ -27,6 +28,7 @@ export function AuthConfirmScreen({
   onComplete,
   onCancel,
 }: AuthConfirmScreenProps) {
+  const { locale, pick } = useI18n();
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(
     route.status === "error" ? route.message : null,
@@ -42,7 +44,9 @@ export function AuthConfirmScreen({
   const [passwordSaved, setPasswordSaved] = useState(false);
 
   const copy =
-    route.status === "ready" ? getAuthConfirmCopy(route.params.type) : null;
+    route.status === "ready"
+      ? getAuthConfirmCopy(route.params.type, locale)
+      : null;
 
   async function handleConfirm() {
     if (!supabase || route.status !== "ready") return;
@@ -65,7 +69,10 @@ export function AuthConfirmScreen({
     } catch (err) {
       setError(
         formatAuthError(
-          err instanceof Error ? err.message : "Gagal memverifikasi tautan.",
+          err instanceof Error
+            ? err.message
+            : pick("Gagal memverifikasi tautan.", "Failed to verify link."),
+          locale,
         ),
       );
       setErrorKey((k) => k + 1);
@@ -80,12 +87,22 @@ export function AuthConfirmScreen({
     setError(null);
 
     if (newPassword.length < 6) {
-      setError("Password minimal harus 6 karakter.");
+      setError(
+        pick(
+          "Password minimal harus 6 karakter.",
+          "Password must be at least 6 characters.",
+        ),
+      );
       setErrorKey((k) => k + 1);
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError("Konfirmasi password tidak sama.");
+      setError(
+        pick(
+          "Konfirmasi password tidak sama.",
+          "Password confirmation does not match.",
+        ),
+      );
       setErrorKey((k) => k + 1);
       return;
     }
@@ -100,7 +117,10 @@ export function AuthConfirmScreen({
     } catch (err) {
       setError(
         formatAuthError(
-          err instanceof Error ? err.message : "Gagal memperbarui password.",
+          err instanceof Error
+            ? err.message
+            : pick("Gagal memperbarui password.", "Failed to update password."),
+          locale,
         ),
       );
       setErrorKey((k) => k + 1);
@@ -118,7 +138,10 @@ export function AuthConfirmScreen({
             Karatku
           </h1>
           <p className="mt-1 text-[14px] text-[var(--ink-muted)]">
-            Brankas logam mulia &amp; perhiasan privat
+            {pick(
+              "Brankas logam mulia & perhiasan privat",
+              "Private gold bar & jewelry vault",
+            )}
           </p>
         </div>
 
@@ -130,11 +153,13 @@ export function AuthConfirmScreen({
               </div>
               <div>
                 <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
-                  Password diperbarui
+                  {pick("Password diperbarui", "Password updated")}
                 </h2>
                 <p className="mt-1 text-[13px] leading-relaxed text-[var(--ink-muted)]">
-                  Password baru Anda sudah aktif. Anda dapat langsung membuka
-                  brankas Karatku.
+                  {pick(
+                    "Password baru Anda sudah aktif. Anda dapat langsung membuka brankas Karatku.",
+                    "Your new password is active. You can now open your Karatku vault.",
+                  )}
                 </p>
               </div>
               <button
@@ -142,7 +167,7 @@ export function AuthConfirmScreen({
                 onClick={onComplete}
                 className="btn-primary w-full text-[15px]"
               >
-                Buka Brankas
+                {pick("Buka Brankas", "Open Vault")}
               </button>
             </div>
           ) : showPasswordReset ? (
@@ -153,13 +178,16 @@ export function AuthConfirmScreen({
             >
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
-                  Keamanan Akun
+                  {pick("Keamanan Akun", "Account Security")}
                 </p>
                 <h2 className="mt-1 text-[19px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
-                  Buat password baru
+                  {pick("Buat password baru", "Create a new password")}
                 </h2>
                 <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                  Masukkan password baru untuk akun Karatku Anda.
+                  {pick(
+                    "Masukkan password baru untuk akun Karatku Anda.",
+                    "Enter a new password for your Karatku account.",
+                  )}
                 </p>
               </div>
 
@@ -168,7 +196,7 @@ export function AuthConfirmScreen({
                   htmlFor="new-password"
                   className="group-label mb-1.5 block px-1"
                 >
-                  Password Baru
+                  {pick("Password Baru", "New Password")}
                 </label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
@@ -180,15 +208,15 @@ export function AuthConfirmScreen({
                     minLength={6}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Minimal 6 karakter"
+                    placeholder={pick("Minimal 6 karakter", "At least 6 characters")}
                     className="mineral-input pl-10 pr-11"
                   />
                   <button
                     type="button"
                     aria-label={
                       showPassword
-                        ? "Sembunyikan password"
-                        : "Tampilkan password"
+                        ? pick("Sembunyikan password", "Hide password")
+                        : pick("Tampilkan password", "Show password")
                     }
                     onClick={() => setShowPassword((prev) => !prev)}
                     className="ios-press absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink)]"
@@ -207,7 +235,7 @@ export function AuthConfirmScreen({
                   htmlFor="confirm-password"
                   className="group-label mb-1.5 block px-1"
                 >
-                  Ulangi Password Baru
+                  {pick("Ulangi Password Baru", "Confirm New Password")}
                 </label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
@@ -219,7 +247,7 @@ export function AuthConfirmScreen({
                     minLength={6}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Ketik ulang password"
+                    placeholder={pick("Ketik ulang password", "Re-enter password")}
                     className="mineral-input pl-10"
                   />
                 </div>
@@ -239,7 +267,9 @@ export function AuthConfirmScreen({
                 disabled={savingPassword}
                 className="btn-primary w-full text-[15px]"
               >
-                {savingPassword ? "Menyimpan..." : "Simpan Password Baru"}
+                {savingPassword
+                  ? pick("Menyimpan...", "Saving...")
+                  : pick("Simpan Password Baru", "Save New Password")}
               </button>
             </form>
           ) : route.status === "error" || (error && !verifying && !verified) ? (
@@ -249,7 +279,7 @@ export function AuthConfirmScreen({
               </div>
               <div>
                 <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
-                  Tautan tidak dapat digunakan
+                  {pick("Tautan tidak dapat digunakan", "Link cannot be used")}
                 </h2>
                 <p className="mt-1 text-[13px] leading-relaxed text-[var(--ink-muted)]">
                   {error}
@@ -260,7 +290,7 @@ export function AuthConfirmScreen({
                 onClick={onCancel}
                 className="btn-primary w-full text-[15px]"
               >
-                Kembali ke Halaman Masuk
+                {pick("Kembali ke Halaman Masuk", "Back to Sign In")}
               </button>
             </div>
           ) : verified && copy ? (
@@ -312,7 +342,7 @@ export function AuthConfirmScreen({
                 className="btn-secondary flex w-full items-center justify-center gap-1.5 text-[14px]"
               >
                 <ArrowLeft className="h-4 w-4" />
-                Kembali ke Halaman Masuk
+                {pick("Kembali ke Halaman Masuk", "Back to Sign In")}
               </button>
             </div>
           ) : null}
@@ -320,7 +350,12 @@ export function AuthConfirmScreen({
       </div>
 
       <footer className="mt-8 text-center text-[12px] text-[var(--ink-tertiary)]">
-        <p>Pencatatan pribadi. Tanpa penyimpanan fisik.</p>
+        <p>
+          {pick(
+            "Pencatatan pribadi. Tanpa penyimpanan fisik.",
+            "Personal record-keeping. Non-custodial.",
+          )}
+        </p>
         <p className="font-mono-code mt-1 text-[11px]">
           Karatku v{__APP_VERSION__}
         </p>

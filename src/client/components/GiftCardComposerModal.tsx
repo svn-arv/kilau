@@ -8,12 +8,13 @@ import {
   type GoldBrand,
 } from "../../shared/gold";
 import type { PriceSnapshotRow } from "../lib/api";
-import { BRAND_LABELS } from "../lib/labels";
+import { useI18n } from "../lib/i18n";
+import { getBrandLabels } from "../lib/labels";
 import {
   buildWhatsAppShareUrl,
   encodeGiftCardLink,
-  GIFT_DELIVERY_LABELS,
-  GIFT_OCCASION_LABELS,
+  getGiftDeliveryLabels,
+  getGiftOccasionLabels,
   type GiftDeliveryType,
   type GiftOccasion,
 } from "../lib/shareGold";
@@ -37,14 +38,21 @@ export function GiftCardComposerModal({
   ref24kBuybackIdr,
   onClose,
 }: GiftCardComposerModalProps) {
+  const { locale, pick } = useI18n();
+  const brandLabels = getBrandLabels(locale);
+  const occasionLabels = getGiftOccasionLabels(locale);
+  const deliveryLabels = getGiftDeliveryLabels(locale);
+
   const [occasion, setOccasion] = useState<GiftOccasion>("thr");
   const [delivery, setDelivery] = useState<GiftDeliveryType>("fisik");
   const [brand, setBrand] = useState<GoldBrand>("antam");
   const [grams, setGrams] = useState<number>(0.5);
   const [recipientName, setRecipientName] = useState("");
   const [senderName, setSenderName] = useState(defaultSenderName);
-  const [message, setMessage] = useState(
-    "Semoga berkah, bermanfaat, dan nilainya terus bertumbuh.",
+  const [message, setMessage] = useState(() =>
+    locale === "en"
+      ? "Wishing you blessings, joy, and lasting value."
+      : "Semoga berkah, bermanfaat, dan nilainya terus bertumbuh.",
   );
   const [copied, setCopied] = useState(false);
 
@@ -106,12 +114,17 @@ export function GiftCardComposerModal({
   ]);
 
   const shareText = useMemo(() => {
-    const label = GIFT_OCCASION_LABELS[occasion];
-    const toLine = recipientName.trim() ? `Untuk ${recipientName.trim()}, ` : "";
+    const label = occasionLabels[occasion];
+    const toLine = recipientName.trim()
+      ? pick(`Untuk ${recipientName.trim()}, `, `For ${recipientName.trim()}, `)
+      : "";
     const valPart =
       estimatedIdr > 0 ? ` (~${formatIdr(estimatedIdr)})` : "";
-    return `${toLine}ada ${label} setara ${formatGrams(grams)} ${BRAND_LABELS[brand]}${valPart} di Karatku ✨\n\nBuka kartu & simpan ke brankas:\n${shareUrl}`;
-  }, [occasion, recipientName, grams, brand, estimatedIdr, shareUrl]);
+    return pick(
+      `${toLine}ada ${label} setara ${formatGrams(grams)} ${brandLabels[brand]}${valPart} di Karatku ✨\n\nBuka kartu & simpan ke brankas:\n${shareUrl}`,
+      `${toLine}here is a ${label} equivalent to ${formatGrams(grams)} ${brandLabels[brand]}${valPart} on Karatku ✨\n\nOpen the card & save to your vault:\n${shareUrl}`,
+    );
+  }, [occasion, occasionLabels, recipientName, grams, brand, brandLabels, estimatedIdr, shareUrl, pick]);
 
   async function handleCopy() {
     try {
@@ -127,7 +140,7 @@ export function GiftCardComposerModal({
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({
-          title: `${GIFT_OCCASION_LABELS[occasion]} — Karatku`,
+          title: `${occasionLabels[occasion]} — Karatku`,
           text: shareText,
           url: shareUrl,
         });
@@ -153,12 +166,12 @@ export function GiftCardComposerModal({
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-[var(--ink)]">
               <Gift className="h-4 w-4 text-[var(--accent)]" />
-              Kartu Kado / THR Emas
+              {pick("Kartu Kado / THR Emas", "Gold Gift Card")}
             </span>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Tutup"
+              aria-label={pick("Tutup", "Close")}
               className="ios-press flex h-8 w-8 items-center justify-center rounded-full bg-[var(--well)] text-[var(--ink-secondary)]"
             >
               <X className="h-4 w-4" />
@@ -172,7 +185,7 @@ export function GiftCardComposerModal({
             <div className="relative">
               <div className="flex items-center justify-between">
                 <span className="rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--titanium-warm)]">
-                  {GIFT_OCCASION_LABELS[occasion]}
+                  {occasionLabels[occasion]}
                 </span>
                 <BrandSeal size="sm" />
               </div>
@@ -180,15 +193,16 @@ export function GiftCardComposerModal({
               <div className="mt-4">
                 <p className="text-[12px] text-[#aba3a5]">
                   {recipientName.trim()
-                    ? `Untuk ${recipientName.trim()}`
-                    : "Untuk Orang Tersayang"}
+                    ? pick(`Untuk ${recipientName.trim()}`, `For ${recipientName.trim()}`)
+                    : pick("Untuk Orang Tersayang", "For Someone Special")}
                 </p>
                 <p className="tnum mt-1 text-[28px] font-semibold leading-tight tracking-[-0.03em] text-[#f5f6f4]">
-                  {formatGrams(grams)} · {BRAND_LABELS[brand]}
+                  {formatGrams(grams)} · {brandLabels[brand]}
                 </p>
                 {estimatedIdr > 0 && (
                   <p className="tnum mt-0.5 text-[13px] font-medium text-[var(--titanium-warm)]">
-                    Nilai acuan hari ini {formatIdr(estimatedIdr)}
+                    {pick("Nilai acuan hari ini", "Today's reference value")}{" "}
+                    {formatIdr(estimatedIdr)}
                   </p>
                 )}
               </div>
@@ -201,9 +215,15 @@ export function GiftCardComposerModal({
 
               <div className="mt-3 flex items-center justify-between text-[11px] text-[#aba3a5]">
                 <span>
-                  {senderName.trim() ? `Dari ${senderName.trim()}` : "Karatku"}
+                  {senderName.trim()
+                    ? pick(`Dari ${senderName.trim()}`, `From ${senderName.trim()}`)
+                    : "Karatku"}
                 </span>
-                <span>{delivery === "fisik" ? "Emas Fisik" : "Transfer / QRIS"}</span>
+                <span>
+                  {delivery === "fisik"
+                    ? pick("Emas Fisik", "Physical Gold")
+                    : "Transfer / QRIS"}
+                </span>
               </div>
             </div>
           </div>
@@ -221,7 +241,7 @@ export function GiftCardComposerModal({
                     : "bg-[var(--well)] text-[var(--ink-secondary)]"
                 }`}
               >
-                {GIFT_OCCASION_LABELS[key]}
+                {occasionLabels[key]}
               </button>
             ))}
           </div>
@@ -229,7 +249,9 @@ export function GiftCardComposerModal({
           <div className="mineral-group space-y-3 p-4">
             {/* Delivery mode */}
             <div>
-              <p className="group-label mb-1.5 px-0.5">Bentuk Pemberian</p>
+              <p className="group-label mb-1.5 px-0.5">
+                {pick("Bentuk Pemberian", "Delivery Form")}
+              </p>
               <div className="segmented-track grid-cols-2">
                 {(["fisik", "transfer"] as const).map((key) => (
                   <button
@@ -239,12 +261,14 @@ export function GiftCardComposerModal({
                     onClick={() => setDelivery(key)}
                     className="segmented-item"
                   >
-                    {key === "fisik" ? "Emas Fisik" : "Transfer / QRIS"}
+                    {key === "fisik"
+                      ? pick("Emas Fisik", "Physical Gold")
+                      : "Transfer / QRIS"}
                   </button>
                 ))}
               </div>
               <p className="mt-1 px-0.5 text-[11px] text-[var(--ink-muted)]">
-                {GIFT_DELIVERY_LABELS[delivery]}
+                {deliveryLabels[delivery]}
               </p>
             </div>
 
@@ -255,7 +279,7 @@ export function GiftCardComposerModal({
                   htmlFor="gift-brand"
                   className="group-label mb-1 block px-0.5"
                 >
-                  Acuan Merek
+                  {pick("Acuan Merek", "Reference Brand")}
                 </label>
                 <select
                   id="gift-brand"
@@ -265,7 +289,7 @@ export function GiftCardComposerModal({
                 >
                   {GIFT_BRANDS.map((b) => (
                     <option key={b} value={b}>
-                      {BRAND_LABELS[b]}
+                      {brandLabels[b]}
                     </option>
                   ))}
                 </select>
@@ -275,7 +299,7 @@ export function GiftCardComposerModal({
                   htmlFor="gift-grams"
                   className="group-label mb-1 block px-0.5"
                 >
-                  Berat (gram)
+                  {pick("Berat (gram)", "Weight (grams)")}
                 </label>
                 <DecimalInput
                   id="gift-grams"
@@ -309,14 +333,14 @@ export function GiftCardComposerModal({
                   htmlFor="gift-recipient"
                   className="group-label mb-1 block px-0.5"
                 >
-                  Nama Penerima
+                  {pick("Nama Penerima", "Recipient Name")}
                 </label>
                 <input
                   id="gift-recipient"
                   value={recipientName}
                   onChange={(e) => setRecipientName(e.target.value)}
                   maxLength={60}
-                  placeholder="mis. Nabila"
+                  placeholder={pick("mis. Nabila", "e.g. Nabila")}
                   className="mineral-input"
                 />
               </div>
@@ -325,14 +349,14 @@ export function GiftCardComposerModal({
                   htmlFor="gift-sender"
                   className="group-label mb-1 block px-0.5"
                 >
-                  Dari
+                  {pick("Dari", "From")}
                 </label>
                 <input
                   id="gift-sender"
                   value={senderName}
                   onChange={(e) => setSenderName(e.target.value)}
                   maxLength={60}
-                  placeholder="Nama Anda"
+                  placeholder={pick("Nama Anda", "Your name")}
                   className="mineral-input"
                 />
               </div>
@@ -343,7 +367,7 @@ export function GiftCardComposerModal({
                 htmlFor="gift-message"
                 className="group-label mb-1 block px-0.5"
               >
-                Ucapan
+                {pick("Ucapan", "Greeting Message")}
               </label>
               <textarea
                 id="gift-message"
@@ -351,7 +375,7 @@ export function GiftCardComposerModal({
                 maxLength={280}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="Tulis pesan singkat..."
+                placeholder={pick("Tulis pesan singkat...", "Write a short note...")}
                 className="mineral-input min-h-[64px] resize-none py-2.5"
               />
             </div>
@@ -365,7 +389,7 @@ export function GiftCardComposerModal({
               className="btn-primary flex w-full items-center justify-center gap-2 text-[15px]"
             >
               <MessageCircle className="h-4 w-4 text-[var(--titanium-warm)]" />
-              Bagikan via WhatsApp
+              {pick("Bagikan via WhatsApp", "Share via WhatsApp")}
             </a>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -378,7 +402,9 @@ export function GiftCardComposerModal({
                 ) : (
                   <Copy className="h-4 w-4" />
                 )}
-                {copied ? "Tersalin" : "Salin Tautan"}
+                {copied
+                  ? pick("Tersalin", "Copied")
+                  : pick("Salin Tautan", "Copy Link")}
               </button>
               <button
                 type="button"
@@ -386,14 +412,16 @@ export function GiftCardComposerModal({
                 className="btn-secondary flex items-center justify-center gap-1.5 text-[14px]"
               >
                 <Share2 className="h-4 w-4" />
-                Bagikan...
+                {pick("Bagikan...", "Share...")}
               </button>
             </div>
           </div>
 
           <p className="px-2 text-center text-[11px] leading-relaxed text-[var(--ink-muted)]">
-            Non-kustodial: Karatku tidak menahan uang atau emas. Data kartu
-            disimpan langsung di tautan tanpa melewati server kami.
+            {pick(
+              "Non-kustodial: Karatku tidak menahan uang atau emas. Data kartu disimpan langsung di tautan tanpa melewati server kami.",
+              "Non-custodial: Karatku never holds funds or gold. Card data lives strictly in the link fragment without touching our servers.",
+            )}
           </p>
         </div>
       </div>

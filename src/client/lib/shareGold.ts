@@ -1,4 +1,5 @@
 import { getWibDateIso, type GoldBrand } from "../../shared/gold";
+import type { Locale } from "../../shared/i18n";
 import type {
   AssetCategory,
   GoldColor,
@@ -17,10 +18,35 @@ export const GIFT_OCCASION_LABELS: Record<GiftOccasion, string> = {
   hadiah: "Kado Spesial",
 };
 
+const GIFT_OCCASION_LABELS_EN: Record<GiftOccasion, string> = {
+  thr: "Gold THR / Holiday Gift",
+  nikah: "Wedding Gift",
+  aqiqah: "Baby / Aqiqah Gift",
+  ultah: "Birthday Gift",
+  hadiah: "Special Gift",
+};
+
 export const GIFT_DELIVERY_LABELS: Record<GiftDeliveryType, string> = {
   fisik: "Emas Fisik (CertiCard / MiniGold)",
   transfer: "Setara Nilai Emas (Transfer / QRIS Langsung)",
 };
+
+const GIFT_DELIVERY_LABELS_EN: Record<GiftDeliveryType, string> = {
+  fisik: "Physical Gold (CertiCard / MiniGold)",
+  transfer: "Gold-Value Equivalent (Direct Transfer / QRIS)",
+};
+
+export function getGiftOccasionLabels(
+  locale: Locale = "id",
+): Record<GiftOccasion, string> {
+  return locale === "en" ? GIFT_OCCASION_LABELS_EN : GIFT_OCCASION_LABELS;
+}
+
+export function getGiftDeliveryLabels(
+  locale: Locale = "id",
+): Record<GiftDeliveryType, string> {
+  return locale === "en" ? GIFT_DELIVERY_LABELS_EN : GIFT_DELIVERY_LABELS;
+}
 
 export interface GiftCardPayload {
   v: 1;
@@ -327,11 +353,18 @@ export function decodeHandoffHash(hash: string): HandoffAssetPayload | null {
 export function giftCardToAssetFormInput(
   card: GiftCardPayload,
   brandLabel: string,
+  locale: Locale = "id",
 ): AssetFormInput {
-  const occasionLabel = GIFT_OCCASION_LABELS[card.occasion];
-  const fromPart = card.senderName ? ` dari ${card.senderName}` : "";
+  const isEn = locale === "en";
+  const occasionLabel = getGiftOccasionLabels(locale)[card.occasion];
+  const deliveryLabel = getGiftDeliveryLabels(locale)[card.delivery];
+  const fromPart = card.senderName
+    ? isEn
+      ? ` from ${card.senderName}`
+      : ` dari ${card.senderName}`
+    : "";
   const noteLines = [
-    `${occasionLabel}${fromPart} (${GIFT_DELIVERY_LABELS[card.delivery]}).`,
+    `${occasionLabel}${fromPart} (${deliveryLabel}).`,
     card.message ? `"${card.message}"` : "",
   ].filter(Boolean);
 
@@ -346,7 +379,12 @@ export function giftCardToAssetFormInput(
     sellerName: card.senderName || null,
     notes: noteLines.join(" "),
     brand: card.brand,
-    series: card.delivery === "fisik" ? "Gift Series" : "Setara Nilai Emas",
+    series:
+      card.delivery === "fisik"
+        ? "Gift Series"
+        : isEn
+          ? "Gold-Value Equivalent"
+          : "Setara Nilai Emas",
     serialNumber: null,
     productionYear: Number(card.createdDate.slice(0, 4)),
     packagingIntact: true,
@@ -367,10 +405,18 @@ export function giftCardToAssetFormInput(
 
 export function handoffToAssetFormInput(
   payload: HandoffAssetPayload,
+  locale: Locale = "id",
 ): AssetFormInput {
+  const isEn = locale === "en";
   const { asset } = payload;
   const noteParts = [
-    payload.senderName ? `Diterima dari ${payload.senderName}.` : "Diterima via serah terima Karatku.",
+    payload.senderName
+      ? isEn
+        ? `Received from ${payload.senderName}.`
+        : `Diterima dari ${payload.senderName}.`
+      : isEn
+        ? "Received via Karatku handoff."
+        : "Diterima via serah terima Karatku.",
     payload.note,
   ].filter(Boolean);
 

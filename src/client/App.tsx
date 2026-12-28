@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
+  Calculator,
   ChevronRight,
   Eye,
   EyeOff,
+  FileText,
   Gift,
   Home,
+  LineChart,
+  Lock,
   Plus,
   Search,
   Settings,
@@ -29,6 +33,10 @@ import {
   type DisposalType,
   type ValuationSettings,
 } from "../shared/portfolio";
+import {
+  computeVaultHealthScore,
+  type VaultHealthAction,
+} from "../shared/proInsights";
 import {
   createAsset,
   createPriceAlert,
@@ -60,10 +68,11 @@ import {
   downloadTextFile,
 } from "./lib/export";
 import { migrateGuestVaultToCloud } from "./lib/guestMigration";
+import { LanguageTogglePill, useI18n } from "./lib/i18n";
 import {
-  BRAND_LABELS,
-  PRICE_SOURCE_LABELS,
-  STATUS_LABELS,
+  getBrandLabels,
+  getPriceSourceLabels,
+  getStatusLabels,
 } from "./lib/labels";
 import {
   clearGuestVault,
@@ -98,24 +107,20 @@ import { AssetFormModal } from "./components/AssetFormModal";
 import { AuthConfirmScreen } from "./components/AuthConfirmScreen";
 import { AuthScreen } from "./components/AuthScreen";
 import { BrandSeal } from "./components/BrandSeal";
+import { DossierPreviewModal } from "./components/DossierPreviewModal";
 import { GiftCardComposerModal } from "./components/GiftCardComposerModal";
 import { GiftCardReceiveScreen } from "./components/GiftCardReceiveScreen";
 import { HandoffReceiveScreen } from "./components/HandoffReceiveScreen";
 import { LegalScreen, type LegalPage } from "./components/LegalScreen";
+import { LiquidationModal } from "./components/LiquidationModal";
 import { PinLockScreen } from "./components/PinLockScreen";
 import { PricesView } from "./components/PricesView";
 import { ProPaywallModal } from "./components/ProPaywallModal";
 import { SettingsView } from "./components/SettingsView";
+import { VaultAnalyticsModal } from "./components/VaultAnalyticsModal";
 
 type TabKey = "home" | "vault" | "prices" | "settings";
 type StatusFilter = "active" | "disposed" | "all";
-
-const TAB_TITLES: Record<TabKey, string> = {
-  home: "Beranda",
-  vault: "Brankas",
-  prices: "Harga",
-  settings: "Setelan",
-};
 
 function parseLegalPath(pathname: string): LegalPage | null {
   const normalized = pathname.replace(/\/+$/, "") || "/";
@@ -139,7 +144,7 @@ function parseShareRoute(pathname: string, hash: string): ShareRoute | null {
   return null;
 }
 
-const GOOGLE_AUTH_ERRORS: Record<string, string> = {
+const GOOGLE_AUTH_ERRORS_ID: Record<string, string> = {
   google_not_configured:
     "Masuk dengan Google sedang dalam konfigurasi. Silakan gunakan email atau tautan masuk untuk sementara.",
   google_cancelled: "Masuk dengan Google dibatalkan.",
@@ -150,13 +155,37 @@ const GOOGLE_AUTH_ERRORS: Record<string, string> = {
   google_failed: "Gagal masuk dengan Google. Silakan coba lagi.",
 };
 
+const GOOGLE_AUTH_ERRORS_EN: Record<string, string> = {
+  google_not_configured:
+    "Google Sign-In is still being configured. Please use email or a sign-in link for now.",
+  google_cancelled: "Google Sign-In was cancelled.",
+  google_state_invalid:
+    "Your Google sign-in session is invalid or expired. Please try again.",
+  google_exchange_failed:
+    "Failed to complete Google authentication. Please try again.",
+  google_failed: "Failed to sign in with Google. Please try again.",
+};
+
 export function App() {
+  const { locale, pick } = useI18n();
+  const brandLabels = getBrandLabels(locale);
+  const priceSourceLabels = getPriceSourceLabels(locale);
+  const statusLabels = getStatusLabels(locale);
+  const googleAuthErrors = locale === "en" ? GOOGLE_AUTH_ERRORS_EN : GOOGLE_AUTH_ERRORS_ID;
+  const TAB_TITLES: Record<TabKey, string> = {
+    home: pick("Beranda", "Home"),
+    vault: pick("Brankas", "Vault"),
+    prices: pick("Harga", "Prices"),
+    settings: pick("Setelan", "Settings"),
+  };
+
   const [authConfirmRoute, setAuthConfirmRoute] = useState<AuthConfirmRoute>(
     () =>
       parseAuthConfirmLocation(
         window.location.pathname,
         window.location.search,
         window.location.hash,
+        locale,
       ),
   );
   const [legalPage, setLegalPage] = useState<LegalPage | null>(() =>
@@ -170,17 +199,26 @@ export function App() {
     const code = query.get("auth_error");
     if (!code) return null;
     window.history.replaceState({}, "", window.location.pathname);
-    return GOOGLE_AUTH_ERRORS[code] ?? "Gagal masuk. Silakan coba lagi.";
+    return (
+      googleAuthErrors[code] ??
+      pick("Gagal masuk. Silakan coba lagi.", "Sign-in failed. Please try again.")
+    );
   });
   const [showAuth, setShowAuth] = useState(() => Boolean(authBannerError));
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallHighlight, setPaywallHighlight] = useState<string | null>(null);
   const [showGiftComposer, setShowGiftComposer] = useState(false);
+  const [showLiquidation, setShowLiquidation] = useState(false);
+  const [showAnalytics, setShowAnalytics] = useState(false);
+  const [showDossierPreview, setShowDossierPreview] = useState(false);
   const [migrationNotice, setMigrationNotice] = useState<string | null>(() => {
     const query = new URLSearchParams(window.location.search);
     if (query.get("payment") === "success") {
       window.history.replaceState({}, "", window.location.pathname);
-      return "Terima kasih! Pembayaran diterima — status Karatku Pro sedang diperbarui.";
+      return pick(
+        "Terima kasih! Pembayaran diterima — status Karatku Pro sedang diperbarui.",
+        "Thank you! Payment received — your Karatku Pro status is updating.",
+      );
     }
     return null;
   });
@@ -279,7 +317,10 @@ export function App() {
         if (oauthErr) {
           const errKey =
             oauthErr === "access_denied" ? "google_cancelled" : "google_failed";
-          setAuthBannerError(GOOGLE_AUTH_ERRORS[errKey] ?? "Gagal masuk dengan Google.");
+          setAuthBannerError(
+            googleAuthErrors[errKey] ??
+              pick("Gagal masuk dengan Google.", "Failed to sign in with Google."),
+          );
           setAuthReady(true);
           return;
         }
@@ -302,8 +343,8 @@ export function App() {
             if (!active) return;
             if (!res.ok || !body.idToken) {
               setAuthBannerError(
-                (body.code && GOOGLE_AUTH_ERRORS[body.code]) ||
-                  GOOGLE_AUTH_ERRORS.google_exchange_failed,
+                (body.code && googleAuthErrors[body.code]) ||
+                  googleAuthErrors.google_exchange_failed,
               );
             } else {
               const { data, error: idErr } =
@@ -599,14 +640,64 @@ export function App() {
               provider: subscription.provider,
             }
           : null,
+        undefined,
+        locale,
       ),
-    [subscription],
+    [subscription, locale],
+  );
+
+  const assignedLocationCount = useMemo(
+    () =>
+      assets.filter((asset) => {
+        const isActive = asset.status === "owned" || asset.status === "pawned";
+        return isActive && Boolean(asset.storageLocationId);
+      }).length,
+    [assets],
+  );
+
+  const vaultHealth = useMemo(
+    () =>
+      computeVaultHealthScore({
+        isGuest,
+        isPro: entitlement.isPro,
+        activeCount: summary.activeCount,
+        missingReceiptCount,
+        assignedLocationCount,
+        hasPin: Boolean(pinHash),
+        privacyModeDefault: profile?.privacy_mode_default ?? false,
+      }),
+    [
+      isGuest,
+      entitlement.isPro,
+      summary.activeCount,
+      missingReceiptCount,
+      assignedLocationCount,
+      pinHash,
+      profile?.privacy_mode_default,
+    ],
   );
 
   const openProPaywall = useCallback((highlight?: string) => {
     setPaywallHighlight(highlight ?? null);
     setPaywallOpen(true);
   }, []);
+
+  const handleHealthAction = useCallback(
+    (action: VaultHealthAction) => {
+      if (action === "upgrade_cloud") {
+        openProPaywall(
+          pick("Cadangan Cloud & Multi-Perangkat", "Cloud Backup & Multi-Device Sync"),
+        );
+      } else if (action === "open_dossier") {
+        setShowDossierPreview(true);
+      } else if (action === "setup_pin") {
+        setTab("settings");
+      } else {
+        setTab("vault");
+      }
+    },
+    [openProPaywall, pick],
+  );
 
   const refreshActiveWorkspace = useCallback(async () => {
     if (session?.user.id) {
@@ -618,7 +709,9 @@ export function App() {
 
   async function handleStartCheckout(plan: PaidPlanKey) {
     if (!session) {
-      return { message: "Silakan masuk terlebih dahulu." };
+      return {
+        message: pick("Silakan masuk terlebih dahulu.", "Please sign in first."),
+      };
     }
     const response = await fetch("/api/billing/checkout", {
       method: "POST",
@@ -637,23 +730,32 @@ export function App() {
     return body;
   }
 
-  function handlePrintDossier() {
+  function handlePrintDossier(familyNote?: string) {
     if (!entitlement.isPro) {
-      openProPaywall("Dossier PDF Brankas & Waris");
+      openProPaywall(
+        pick("Dossier PDF Brankas & Waris", "Vault & Estate PDF Dossier"),
+      );
       return;
     }
     const opened = openPrintableVaultDossier({
-      ownerLabel: profile?.email || "Pemilik Brankas Karatku",
+      ownerLabel:
+        profile?.email ||
+        pick("Pemilik Brankas Karatku", "Karatku Vault Owner"),
       assets,
       locations,
       snapshots,
       summary,
       settings: valuationSettings,
       zakatEnabled,
+      locale,
+      familyNote,
     });
     if (!opened) {
       setError(
-        "Izinkan pop-up browser untuk membuka Dossier PDF Brankas & Waris.",
+        pick(
+          "Izinkan pop-up browser untuk membuka Dossier PDF Brankas & Waris.",
+          "Allow browser pop-ups to open the Vault & Estate PDF Dossier.",
+        ),
       );
     }
   }
@@ -815,8 +917,8 @@ export function App() {
   }
 
   async function handleSaveGiftCard(card: GiftCardPayload) {
-    const brandLabel = BRAND_LABELS[card.brand] ?? card.brand;
-    const input = giftCardToAssetFormInput(card, brandLabel);
+    const brandLabel = brandLabels[card.brand] ?? card.brand;
+    const input = giftCardToAssetFormInput(card, brandLabel, locale);
     if (session) {
       await createAsset(session.user.id, input);
     } else {
@@ -827,7 +929,7 @@ export function App() {
   }
 
   async function handleImportHandoff(payload: HandoffAssetPayload) {
-    const input = handoffToAssetFormInput(payload);
+    const input = handoffToAssetFormInput(payload, locale);
     if (session) {
       await createAsset(session.user.id, input);
     } else {
@@ -853,8 +955,11 @@ export function App() {
         <BrandSeal size="md" />
         <span className="text-[13px]">
           {completingGoogleAuth
-            ? "Menyelesaikan masuk dengan Google..."
-            : "Membuka Karatku..."}
+            ? pick(
+                "Menyelesaikan masuk dengan Google...",
+                "Completing Google Sign-In...",
+              )
+            : pick("Membuka Karatku...", "Opening Karatku...")}
         </span>
       </div>
     );
@@ -922,7 +1027,9 @@ export function App() {
         userId={activeUserId}
         storedHash={pinHash}
         signOutLabel={
-          isGuest ? "Lupa PIN? Atur ulang PIN lokal" : "Lupa PIN? Keluar akun"
+          isGuest
+            ? pick("Lupa PIN? Atur ulang PIN lokal", "Forgot PIN? Reset local PIN")
+            : pick("Lupa PIN? Keluar akun", "Forgot PIN? Sign out")
         }
         onUnlock={() => setPinUnlocked(true)}
         onSignOut={async () => {
@@ -954,19 +1061,22 @@ export function App() {
               </p>
               <p className="tnum text-[11px] text-[var(--ink-muted)]">
                 {summary.refPriceSource
-                  ? `${PRICE_SOURCE_LABELS[summary.refPriceSource]} ${privacyMode ? "••••••" : formatIdr(summary.ref24kBuybackIdr)}/g`
+                  ? `${priceSourceLabels[summary.refPriceSource]} ${privacyMode ? "••••••" : formatIdr(summary.ref24kBuybackIdr)}/g`
                   : `v${__APP_VERSION__}`}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <LanguageTogglePill />
             <button
               type="button"
               onClick={() => setPrivacyMode((prev) => !prev)}
               className="ios-press flex h-9 w-9 items-center justify-center rounded-full bg-[var(--well)] text-[var(--ink-secondary)]"
               aria-label={
-                privacyMode ? "Tampilkan nominal" : "Sembunyikan nominal"
+                privacyMode
+                  ? pick("Tampilkan nominal", "Show amounts")
+                  : pick("Sembunyikan nominal", "Hide amounts")
               }
               aria-pressed={privacyMode}
             >
@@ -980,7 +1090,7 @@ export function App() {
               type="button"
               onClick={() => openNewAsset("logam_mulia")}
               className="ios-press flex h-9 w-9 items-center justify-center rounded-full bg-[var(--basalt)] text-[#f5f6f4]"
-              aria-label="Tambah aset emas"
+              aria-label={pick("Tambah aset emas", "Add gold asset")}
             >
               <Plus className="h-[18px] w-[18px]" strokeWidth={2.2} />
             </button>
@@ -996,7 +1106,7 @@ export function App() {
           </h1>
           {tab === "vault" && (
             <span className="tnum text-[13px] text-[var(--ink-muted)]">
-              {filteredAssets.length} item
+              {filteredAssets.length} {pick("item", filteredAssets.length === 1 ? "item" : "items")}
             </span>
           )}
           {tab === "home" && (
@@ -1012,7 +1122,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setMigrationNotice(null)}
-              aria-label="Tutup pemberitahuan"
+              aria-label={pick("Tutup pemberitahuan", "Dismiss notice")}
               className="ios-press shrink-0 rounded-full p-1"
             >
               <X className="h-3.5 w-3.5" />
@@ -1042,10 +1152,13 @@ export function App() {
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-[12px] font-medium text-[var(--ink)]">
-                      Mode Lokal · Tanpa akun
+                      {pick("Mode Lokal · Tanpa akun", "Local Mode · No account")}
                     </p>
                     <p className="truncate text-[11px] text-[var(--ink-muted)]">
-                      Data hanya tersimpan di perangkat ini
+                      {pick(
+                        "Data hanya tersimpan di perangkat ini",
+                        "Data stays on this device only",
+                      )}
                     </p>
                   </div>
                 </div>
@@ -1053,16 +1166,26 @@ export function App() {
                   {isSupabaseConfigured && (
                     <button
                       type="button"
-                      onClick={() => openProPaywall("Cadangan Cloud & Sinkronisasi")}
+                      onClick={() =>
+                        openProPaywall(
+                          pick(
+                            "Cadangan Cloud & Sinkronisasi",
+                            "Cloud Backup & Sync",
+                          ),
+                        )
+                      }
                       className="ios-press rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]"
                     >
-                      Cadangkan
+                      {pick("Cadangkan", "Back up")}
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setDismissedGuestNotice(true)}
-                    aria-label="Sembunyikan info mode lokal"
+                    aria-label={pick(
+                      "Sembunyikan info mode lokal",
+                      "Hide local mode notice",
+                    )}
                     className="ios-press flex h-6 w-6 items-center justify-center rounded-full text-[var(--ink-tertiary)] hover:bg-[var(--well)]"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -1075,10 +1198,11 @@ export function App() {
               <div className="relative">
                 <div className="flex items-center justify-between">
                   <p className="text-[12px] font-medium text-[#a3aaa7]">
-                    Estimasi Buyback
+                    {pick("Estimasi Buyback", "Estimated Buyback")}
                   </p>
                   <span className="tnum text-[12px] text-[#a3aaa7]">
-                    {summary.activeCount} aset
+                    {summary.activeCount}{" "}
+                    {pick("aset", summary.activeCount === 1 ? "item" : "items")}
                   </span>
                 </div>
 
@@ -1102,7 +1226,9 @@ export function App() {
 
                 <div className="mt-5 grid grid-cols-3 gap-3 border-t border-white/[0.1] pt-3.5">
                   <div>
-                    <p className="text-[11px] text-[#98a09d]">Modal</p>
+                    <p className="text-[11px] text-[#98a09d]">
+                      {pick("Modal", "Cost Basis")}
+                    </p>
                     <p
                       className={`tnum mt-0.5 truncate text-[13px] font-medium text-[#eceeea] ${privacyBlur}`}
                     >
@@ -1110,13 +1236,17 @@ export function App() {
                     </p>
                   </div>
                   <div>
-                    <p className="text-[11px] text-[#98a09d]">Berat Fisik</p>
+                    <p className="text-[11px] text-[#98a09d]">
+                      {pick("Berat Fisik", "Physical Wt.")}
+                    </p>
                     <p className="tnum mt-0.5 text-[13px] font-medium text-[#eceeea]">
                       {formatGrams(summary.totalPhysicalGrams)}
                     </p>
                   </div>
                   <div>
-                    <p className="text-[11px] text-[#98a09d]">Murni 24K</p>
+                    <p className="text-[11px] text-[#98a09d]">
+                      {pick("Murni 24K", "Pure 24K")}
+                    </p>
                     <p className="tnum mt-0.5 text-[13px] font-medium text-[var(--titanium-warm)]">
                       {formatGrams(summary.totalPureGrams)}
                     </p>
@@ -1128,11 +1258,13 @@ export function App() {
             {summary.activeCount === 0 ? (
               <section className="mineral-group p-5">
                 <h2 className="text-[17px] font-semibold tracking-[-0.015em]">
-                  Mulai arsip emas Anda
+                  {pick("Mulai arsip emas Anda", "Start your gold archive")}
                 </h2>
                 <p className="mt-1 text-[13px] leading-relaxed text-[var(--ink-muted)]">
-                  Bandingkan harga jual dan buyback dari Antam, Galeri 24, dan
-                  UBS langsung saat menambah barang beserta foto suratnya.
+                  {pick(
+                    "Bandingkan harga jual dan buyback dari Antam, Galeri 24, dan UBS langsung saat menambah barang beserta foto suratnya.",
+                    "Compare live sell and buyback prices from Antam, Galeri 24, and UBS as you log each bar or piece with its receipt photo.",
+                  )}
                 </p>
                 <div className="mt-4 grid grid-cols-2 gap-2.5">
                   <button
@@ -1140,14 +1272,14 @@ export function App() {
                     onClick={() => openNewAsset("logam_mulia")}
                     className="btn-primary px-3 text-[14px]"
                   >
-                    Logam Mulia
+                    {pick("Logam Mulia", "Gold Bar")}
                   </button>
                   <button
                     type="button"
                     onClick={() => openNewAsset("perhiasan")}
                     className="btn-secondary px-3 text-[14px]"
                   >
-                    Perhiasan
+                    {pick("Perhiasan", "Jewelry")}
                   </button>
                 </div>
               </section>
@@ -1163,10 +1295,16 @@ export function App() {
                       <span className="h-2 w-2 rounded-full bg-[var(--hematite)]" />
                       <div>
                         <p className="text-[14px] font-medium text-[var(--ink)]">
-                          {missingReceiptCount} aset belum ada foto surat
+                          {pick(
+                            `${missingReceiptCount} aset belum ada foto surat`,
+                            `${missingReceiptCount} item(s) missing receipt photo`,
+                          )}
                         </p>
                         <p className="text-[12px] text-[var(--ink-muted)]">
-                          Ketuk untuk mengunggah kwitansi toko
+                          {pick(
+                            "Ketuk untuk mengunggah kwitansi toko",
+                            "Tap to upload your purchase receipt",
+                          )}
                         </p>
                       </div>
                     </div>
@@ -1174,13 +1312,145 @@ export function App() {
                   </button>
                 )}
 
+                {/* Vault Protection Score & Organic Upgrade Nudges */}
+                {vaultHealth.score < 100 && (
+                  <section className="mineral-group space-y-3 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck
+                          className={`h-4 w-4 ${
+                            vaultHealth.level === "strong"
+                              ? "text-[var(--malachite)]"
+                              : vaultHealth.level === "medium"
+                                ? "text-[var(--accent)]"
+                                : "text-[var(--hematite)]"
+                          }`}
+                        />
+                        <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[var(--ink)]">
+                          {pick("Skor Perlindungan Brankas", "Vault Protection Score")}
+                        </h2>
+                      </div>
+                      <span
+                        className={`tnum rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          vaultHealth.level === "strong"
+                            ? "bg-[var(--malachite-bg)] text-[var(--malachite)]"
+                            : vaultHealth.level === "medium"
+                              ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                              : "bg-[var(--hematite-bg)] text-[var(--hematite)]"
+                        }`}
+                      >
+                        {vaultHealth.score}/100
+                      </span>
+                    </div>
+
+                    <div className="h-[6px] overflow-hidden rounded-full bg-[var(--well)]">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          vaultHealth.level === "strong"
+                            ? "bg-[var(--malachite)]"
+                            : vaultHealth.level === "medium"
+                              ? "bg-[var(--accent)]"
+                              : "bg-[var(--hematite)]"
+                        }`}
+                        style={{ width: `${vaultHealth.score}%` }}
+                      />
+                    </div>
+
+                    <div className="divide-y divide-[var(--sep)]">
+                      {vaultHealth.checks
+                        .filter((c) => !c.passed)
+                        .slice(0, 2)
+                        .map((check) => {
+                          const labelMap: Record<VaultHealthAction, { title: string; sub: string; pro?: boolean }> = {
+                            upgrade_cloud: {
+                              title: pick(
+                                "Aktifkan cadangan cloud anti-hilang",
+                                "Enable loss-proof cloud backup",
+                              ),
+                              sub: pick(
+                                `Lindungi ${formatIdr(Math.round(summary.totalBuybackIdr))} dari risiko HP hilang`,
+                                `Protect ${formatIdr(Math.round(summary.totalBuybackIdr))} if you lose this phone`,
+                              ),
+                              pro: true,
+                            },
+                            upload_receipts: {
+                              title: pick(
+                                "Lengkapi foto surat pembelian",
+                                "Upload missing receipt photos",
+                              ),
+                              sub: pick(
+                                `${missingReceiptCount} aset berisiko potongan buyback lebih tinggi`,
+                                `${missingReceiptCount} item(s) risk steeper buyback cuts`,
+                              ),
+                            },
+                            assign_locations: {
+                              title: pick(
+                                "Tentukan lokasi simpan aset",
+                                "Assign storage locations",
+                              ),
+                              sub: pick(
+                                "Memudahkan pengecekan & dossier keluarga",
+                                "Helps quick checks & your family dossier",
+                              ),
+                            },
+                            open_dossier: {
+                              title: pick(
+                                "Siapkan Dossier PDF Waris",
+                                "Prepare your Estate PDF Dossier",
+                              ),
+                              sub: pick(
+                                "Agar keluarga tahu lokasi & nilai emas Anda",
+                                "So family knows where items are kept & worth",
+                              ),
+                              pro: true,
+                            },
+                            setup_pin: {
+                              title: pick(
+                                "Pasang PIN lokal perangkat",
+                                "Set a local device PIN",
+                              ),
+                              sub: pick(
+                                "Kunci akses cepat saat HP dipinjam orang lain",
+                                "Lock vault access when sharing your phone",
+                              ),
+                            },
+                          };
+                          const info = labelMap[check.key];
+                          return (
+                            <button
+                              key={check.key}
+                              type="button"
+                              onClick={() => handleHealthAction(check.key)}
+                              className="ios-press flex w-full items-center justify-between gap-2 py-2.5 text-left"
+                            >
+                              <div className="min-w-0">
+                                <p className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--ink)]">
+                                  <span className="truncate">{info.title}</span>
+                                  {info.pro && (
+                                    <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--accent)]">
+                                      Pro
+                                    </span>
+                                  )}
+                                </p>
+                                <p className={`truncate text-[11px] text-[var(--ink-muted)] ${check.key === "upgrade_cloud" ? privacyBlur : ""}`}>
+                                  {info.sub}
+                                </p>
+                              </div>
+                              <ChevronRight className="h-4 w-4 shrink-0 text-[var(--ink-tertiary)]" />
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </section>
+                )}
+
                 <section className="mineral-group p-4">
                   <div className="flex items-baseline justify-between">
                     <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
-                      Komposisi
+                      {pick("Komposisi", "Composition")}
                     </h2>
                     <span className="tnum text-[12px] text-[var(--ink-muted)]">
-                      {summary.activeCount} aktif
+                      {summary.activeCount} {pick("aktif", "active")}
                     </span>
                   </div>
                   <div className="mt-3 flex h-[6px] overflow-hidden rounded-full bg-[var(--well)]">
@@ -1199,7 +1469,7 @@ export function App() {
                     <div>
                       <p className="flex items-center gap-1.5 text-[12px] text-[var(--ink-muted)]">
                         <span className="h-2 w-2 rounded-full bg-[var(--slate-mineral)]" />
-                        Logam Mulia ({summary.lmCount})
+                        {pick("Logam Mulia", "Gold Bars")} ({summary.lmCount})
                       </p>
                       <p
                         className={`tnum mt-0.5 text-[14px] font-medium ${privacyBlur}`}
@@ -1209,7 +1479,7 @@ export function App() {
                     </div>
                     <div className="text-right">
                       <p className="flex items-center justify-end gap-1.5 text-[12px] text-[var(--ink-muted)]">
-                        Perhiasan ({summary.jewelryCount})
+                        {pick("Perhiasan", "Jewelry")} ({summary.jewelryCount})
                         <span className="h-2 w-2 rounded-full bg-[var(--basalt)]" />
                       </p>
                       <p
@@ -1223,42 +1493,132 @@ export function App() {
               </>
             )}
 
-            <button
-              type="button"
-              onClick={() => setShowGiftComposer(true)}
-              className="ios-press mineral-group flex w-full items-center justify-between px-4 py-3.5 text-left"
-            >
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
-                  <Gift className="h-[18px] w-[18px]" />
-                </span>
-                <div>
-                  <p className="text-[14px] font-semibold tracking-[-0.01em] text-[var(--ink)]">
-                    Kartu Kado / THR Emas
-                  </p>
-                  <p className="text-[12px] text-[var(--ink-muted)]">
-                    Kirim ucapan &amp; catatan nilai emas via WhatsApp
-                  </p>
-                </div>
+            {/* Vault Tools 2x2 Grid (High-visibility Pro & Viral tools) */}
+            <section className="space-y-1.5">
+              <p className="group-label px-1">
+                {pick("Alat Brankas", "Vault Tools")}
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowLiquidation(true)}
+                  className="ios-press mineral-group flex flex-col justify-between p-3.5 text-left"
+                >
+                  <div className="flex w-full items-start justify-between">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+                      <Calculator className="h-4 w-4" />
+                    </span>
+                    {!entitlement.isPro && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--accent)]">
+                        <Lock className="h-2.5 w-2.5" />
+                        Pro
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-[13px] font-semibold text-[var(--ink)]">
+                      {pick("Simulasi Jual", "Cash-Out Plan")}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-muted)]">
+                      {pick("Optimasi potongan terkecil", "Minimize buyback cuts")}
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowAnalytics(true)}
+                  className="ios-press mineral-group flex flex-col justify-between p-3.5 text-left"
+                >
+                  <div className="flex w-full items-start justify-between">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+                      <LineChart className="h-4 w-4" />
+                    </span>
+                    {!entitlement.isPro && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--accent)]">
+                        <Lock className="h-2.5 w-2.5" />
+                        Pro
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-[13px] font-semibold text-[var(--ink)]">
+                      {pick("Analitik & What-If", "Analytics & What-If")}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-muted)]">
+                      {pick("DCA, break-even & proyeksi", "DCA, break-even & target")}
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowDossierPreview(true)}
+                  className="ios-press mineral-group flex flex-col justify-between p-3.5 text-left"
+                >
+                  <div className="flex w-full items-start justify-between">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+                      <FileText className="h-4 w-4" />
+                    </span>
+                    {!entitlement.isPro && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--accent)]">
+                        <Lock className="h-2.5 w-2.5" />
+                        Pro
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-[13px] font-semibold text-[var(--ink)]">
+                      {pick("Dossier Waris PDF", "Estate Dossier")}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-muted)]">
+                      {pick("Laporan cetak keluarga", "Printable heir report")}
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowGiftComposer(true)}
+                  className="ios-press mineral-group flex flex-col justify-between p-3.5 text-left"
+                >
+                  <div className="flex w-full items-start justify-between">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--well)] text-[var(--ink-secondary)]">
+                      <Gift className="h-4 w-4" />
+                    </span>
+                  </div>
+                  <div className="mt-3">
+                    <p className="text-[13px] font-semibold text-[var(--ink)]">
+                      {pick("Kartu Kado / THR", "Gold Gift Card")}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-muted)]">
+                      {pick("Kirim via WhatsApp", "Share via WhatsApp")}
+                    </p>
+                  </div>
+                </button>
               </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-[var(--ink-tertiary)]" />
-            </button>
+            </section>
 
             {zakatEnabled && (
               <section className="mineral-group p-4">
                 <div className="flex items-baseline justify-between">
                   <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
-                    Zakat Emas
+                    {pick("Zakat Emas", "Gold Zakat")}
                   </h2>
                   <span className="text-[12px] font-medium text-[var(--accent)]">
-                    {summary.zakat.meetsNisab ? "Wajib Zakat" : "Belum Nisab"}
+                    {summary.zakat.meetsNisab
+                      ? pick("Wajib Zakat", "Zakat Due")
+                      : pick("Belum Nisab", "Below Nisab")}
                   </span>
                 </div>
                 <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                  Nisab 85 g murni, haul 1 tahun, tarif 2,5%.
+                  {pick(
+                    "Nisab 85 g murni, haul 1 tahun, tarif 2,5%.",
+                    "85 g pure gold nisab, 1-year haul, 2.5% rate.",
+                  )}{" "}
                   {valuationSettings.zakatExcludeDailyWear
-                    ? " Pemakaian harian dikecualikan."
-                    : " Pemakaian harian dihitung."}
+                    ? pick("Pemakaian harian dikecualikan.", "Daily wear excluded.")
+                    : pick("Pemakaian harian dihitung.", "Daily wear included.")}
                 </p>
                 <div className="tnum mt-3 flex items-center justify-between text-[12px]">
                   <span className="text-[var(--ink-secondary)]">
@@ -1280,7 +1640,8 @@ export function App() {
                   <p
                     className={`tnum mt-2.5 text-[13px] font-medium text-[var(--ink)] ${privacyBlur}`}
                   >
-                    Estimasi: {formatGrams(summary.zakat.zakatDueGrams)} (
+                    {pick("Estimasi:", "Estimate:")}{" "}
+                    {formatGrams(summary.zakat.zakatDueGrams)} (
                     {formatIdr(Math.round(summary.zakat.zakatDueIdr))})
                   </p>
                 )}
@@ -1290,7 +1651,7 @@ export function App() {
             {summary.realizedPnlIdr !== 0 && (
               <section className="mineral-group flex items-center justify-between px-4 py-3.5">
                 <span className="text-[14px] text-[var(--ink-secondary)]">
-                  Realisasi Aset Keluar
+                  {pick("Realisasi Aset Keluar", "Realized Gains (Exited)")}
                 </span>
                 <span
                   className={`tnum text-[14px] font-semibold ${privacyBlur} ${
@@ -1312,7 +1673,10 @@ export function App() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari nama, merek, atau no. surat"
+                placeholder={pick(
+                  "Cari nama, merek, atau no. surat",
+                  "Search name, brand, or invoice no.",
+                )}
                 className="mineral-input pl-10"
               />
             </div>
@@ -1321,9 +1685,9 @@ export function App() {
               <div className="segmented-track flex-1 grid-cols-3">
                 {(
                   [
-                    ["all", "Semua"],
-                    ["logam_mulia", "LM"],
-                    ["perhiasan", "Perhiasan"],
+                    ["all", pick("Semua", "All")],
+                    ["logam_mulia", pick("LM", "Bars")],
+                    ["perhiasan", pick("Perhiasan", "Jewelry")],
                   ] as const
                 ).map(([value, label]) => (
                   <button
@@ -1343,21 +1707,24 @@ export function App() {
                   setStatusFilter(e.target.value as StatusFilter)
                 }
                 className="mineral-select h-[38px] rounded-[11px] bg-[var(--well)] pl-3 pr-8 text-[12px] font-medium text-[var(--ink-secondary)] outline-none"
-                aria-label="Filter status"
+                aria-label={pick("Filter status", "Status filter")}
               >
-                <option value="active">Aktif</option>
-                <option value="disposed">Keluar</option>
-                <option value="all">Semua</option>
+                <option value="active">{pick("Aktif", "Active")}</option>
+                <option value="disposed">{pick("Keluar", "Exited")}</option>
+                <option value="all">{pick("Semua", "All")}</option>
               </select>
             </div>
 
             {filteredAssets.length === 0 ? (
               <div className="mineral-group p-8 text-center">
                 <p className="text-[15px] font-medium text-[var(--ink)]">
-                  Belum ada aset
+                  {pick("Belum ada aset", "No assets yet")}
                 </p>
                 <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                  Ketuk tombol + di kanan atas untuk mencatat aset emas baru.
+                  {pick(
+                    "Ketuk tombol + di kanan atas untuk mencatat aset emas baru.",
+                    "Tap the + button above to log a new gold asset.",
+                  )}
                 </p>
               </div>
             ) : (
@@ -1391,12 +1758,12 @@ export function App() {
                           <p className="tnum mt-0.5 text-[13px] text-[var(--ink-muted)]">
                             {asset.category === "logam_mulia" &&
                             asset.details.brand
-                              ? BRAND_LABELS[asset.details.brand]
+                              ? brandLabels[asset.details.brand]
                               : `${asset.details.karatLabel ?? `${asset.details.purityPct}%`}`}
                             {" · "}
                             {formatGrams(asset.details.netGoldWeightG)}
                             {" · "}
-                            {STATUS_LABELS[asset.status]}
+                            {statusLabels[asset.status]}
                           </p>
                           {(hasReceiptDoc || needsReceipt) && (
                             <p
@@ -1414,8 +1781,8 @@ export function App() {
                                 }`}
                               />
                               {hasReceiptDoc
-                                ? "Surat tersimpan"
-                                : "Surat belum diunggah"}
+                                ? pick("Surat tersimpan", "Receipt archived")
+                                : pick("Surat belum diunggah", "Receipt missing")}
                             </p>
                           )}
                         </div>
@@ -1427,7 +1794,8 @@ export function App() {
                               {formatIdr(Math.round(valueIdr))}
                             </p>
                             <p className="tnum mt-0.5 text-[12px] text-[var(--ink-tertiary)]">
-                              {asset.documents.length} arsip
+                              {asset.documents.length}{" "}
+                              {pick("arsip", asset.documents.length === 1 ? "file" : "files")}
                             </p>
                           </div>
                           <ChevronRight className="h-4 w-4 text-[var(--ink-tertiary)]" />
@@ -1456,7 +1824,12 @@ export function App() {
             }
             onCreateAlert={async (input) => {
               if (!session) {
-                openProPaywall("Alert Harga Buyback Harian");
+                openProPaywall(
+                  pick(
+                    "Alert Harga Buyback Harian",
+                    "Daily Buyback Target Alerts",
+                  ),
+                );
                 return;
               }
               await createPriceAlert({ userId: session.user.id, ...input });
@@ -1503,7 +1876,7 @@ export function App() {
             }}
             onExportJson={handleExportJson}
             onExportCsv={handleExportCsv}
-            onPrintDossier={handlePrintDossier}
+            onPrintDossier={() => setShowDossierPreview(true)}
             onOpenLegal={openLegalPage}
             onOpenAuth={() => setShowAuth(true)}
             onOpenProPaywall={openProPaywall}
@@ -1520,10 +1893,10 @@ export function App() {
         <div className="mx-auto grid max-w-md grid-cols-4">
           {(
             [
-              ["home", "Beranda", Home],
-              ["vault", "Brankas", Vault],
-              ["prices", "Harga", TrendingUp],
-              ["settings", "Setelan", Settings],
+              ["home", pick("Beranda", "Home"), Home],
+              ["vault", pick("Brankas", "Vault"), Vault],
+              ["prices", pick("Harga", "Prices"), TrendingUp],
+              ["settings", pick("Setelan", "Settings"), Settings],
             ] as const
           ).map(([key, label, Icon]) => {
             const active = tab === key;
@@ -1602,10 +1975,58 @@ export function App() {
           isGuest={isGuest}
           entitlement={entitlement}
           vaultValueIdr={summary.totalBuybackIdr}
+          ref24kBuybackIdr={summary.ref24kBuybackIdr}
+          activeAssetCount={summary.activeCount}
           highlightFeature={paywallHighlight}
           onClose={() => setPaywallOpen(false)}
           onStartTrialSignIn={() => setShowAuth(true)}
           onStartCheckout={handleStartCheckout}
+        />
+      )}
+
+      {showLiquidation && (
+        <LiquidationModal
+          assets={assets}
+          snapshots={snapshots}
+          ref24kBuybackIdr={summary.ref24kBuybackIdr}
+          settings={valuationSettings}
+          isPro={entitlement.isPro}
+          privacyBlur={privacyBlur}
+          onClose={() => setShowLiquidation(false)}
+          onOpenProPaywall={openProPaywall}
+        />
+      )}
+
+      {showAnalytics && (
+        <VaultAnalyticsModal
+          assets={assets}
+          snapshots={snapshots}
+          summary={summary}
+          settings={valuationSettings}
+          isPro={entitlement.isPro}
+          privacyBlur={privacyBlur}
+          onClose={() => setShowAnalytics(false)}
+          onOpenProPaywall={openProPaywall}
+        />
+      )}
+
+      {showDossierPreview && (
+        <DossierPreviewModal
+          ownerLabel={
+            profile?.email ||
+            pick("Pemilik Brankas Karatku", "Karatku Vault Owner")
+          }
+          assets={assets}
+          locations={locations}
+          snapshots={snapshots}
+          summary={summary}
+          settings={valuationSettings}
+          zakatEnabled={zakatEnabled}
+          isPro={entitlement.isPro}
+          privacyBlur={privacyBlur}
+          onClose={() => setShowDossierPreview(false)}
+          onPrintDossier={handlePrintDossier}
+          onOpenProPaywall={openProPaywall}
         />
       )}
 

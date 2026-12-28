@@ -92,4 +92,38 @@ describe("buildVaultDossierHtml", () => {
     expect(html).toContain("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;");
     expect(html).toContain("Ringkasan Zakat Emas");
   });
+
+  it("renders English headings and escapes familyNote HTML", () => {
+    const settings = {
+      defaultJewelryCutPct: 10,
+      defaultNoReceiptCutPct: 20,
+      zakatExcludeDailyWear: true,
+      manual24kBuybackIdr: null,
+    };
+    const summary = summarizePortfolio({
+      assets: [],
+      snapshots: [],
+      settings,
+      asOfDate: "2026-12-27",
+    });
+
+    const html = buildVaultDossierHtml({
+      ownerLabel: "owner@example.com",
+      assets: [],
+      locations: [],
+      snapshots: [],
+      summary,
+      settings,
+      zakatEnabled: true,
+      generatedDate: "2026-12-27",
+      locale: "en",
+      familyNote: "Safe key is in drawer\n<b>Important</b>",
+    });
+
+    expect(html).toContain('<html lang="en">');
+    expect(html).toContain("Vault &amp; Estate Dossier");
+    expect(html).toContain("Note for Family & Heirs");
+    expect(html).toContain("Safe key is in drawer<br />&lt;b&gt;Important&lt;/b&gt;");
+    expect(html).toContain("Gold Zakat Summary");
+  });
 });

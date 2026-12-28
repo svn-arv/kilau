@@ -3,7 +3,8 @@ import { Check, Copy, MessageCircle, Send, Share2, ShieldCheck, X } from "lucide
 import { formatGrams, getWibDateIso } from "../../shared/gold";
 import type { DisposalType } from "../../shared/portfolio";
 import type { FullAsset } from "../lib/api";
-import { BRAND_LABELS } from "../lib/labels";
+import { useI18n } from "../lib/i18n";
+import { getBrandLabels } from "../lib/labels";
 import {
   buildHandoffPayloadFromAsset,
   buildWhatsAppShareUrl,
@@ -32,6 +33,9 @@ export function AssetHandoffModal({
   onMarkGifted,
   onClose,
 }: AssetHandoffModalProps) {
+  const { locale, pick } = useI18n();
+  const brandLabels = getBrandLabels(locale);
+
   const [recipientName, setRecipientName] = useState("");
   const [senderName, setSenderName] = useState(defaultSenderName);
   const [note, setNote] = useState("");
@@ -74,17 +78,22 @@ export function AssetHandoffModal({
   const subtitle = useMemo(() => {
     const parts = [
       asset.category === "logam_mulia" && asset.details.brand
-        ? BRAND_LABELS[asset.details.brand]
+        ? brandLabels[asset.details.brand]
         : asset.details.karatLabel ?? `${asset.details.purityPct}%`,
       formatGrams(asset.details.netGoldWeightG),
     ];
     return parts.join(" · ");
-  }, [asset]);
+  }, [asset, brandLabels]);
 
   const shareText = useMemo(() => {
-    const toPart = recipientName.trim() ? `Untuk ${recipientName.trim()}, ` : "";
-    return `${toPart}berikut catatan serah terima emas "${asset.name}" (${subtitle}) di Karatku.\n\nSimpan ke brankas Anda:\n${handoffUrl}`;
-  }, [recipientName, asset.name, subtitle, handoffUrl]);
+    const toPart = recipientName.trim()
+      ? pick(`Untuk ${recipientName.trim()}, `, `For ${recipientName.trim()}, `)
+      : "";
+    return pick(
+      `${toPart}berikut catatan serah terima emas "${asset.name}" (${subtitle}) di Karatku.\n\nSimpan ke brankas Anda:\n${handoffUrl}`,
+      `${toPart}here is the gold handoff record for "${asset.name}" (${subtitle}) on Karatku.\n\nSave to your vault:\n${handoffUrl}`,
+    );
+  }, [recipientName, asset.name, subtitle, handoffUrl, pick]);
 
   async function handleCopy() {
     try {
@@ -100,7 +109,10 @@ export function AssetHandoffModal({
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({
-          title: `Serah Terima Emas: ${asset.name}`,
+          title: pick(
+            `Serah Terima Emas: ${asset.name}`,
+            `Gold Handoff: ${asset.name}`,
+          ),
           text: shareText,
           url: handoffUrl,
         });
@@ -121,14 +133,22 @@ export function AssetHandoffModal({
         disposalType: "gifted",
         salePriceIdr: 0,
         buyerName: recipientName.trim() || null,
-        notes: note.trim() || "Dihibahkan via serah terima Karatku",
+        notes:
+          note.trim() ||
+          pick(
+            "Dihibahkan via serah terima Karatku",
+            "Gifted via Karatku handoff",
+          ),
       });
       setMarkedGifted(true);
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Gagal menandai aset sebagai dihibahkan.",
+          : pick(
+              "Gagal menandai aset sebagai dihibahkan.",
+              "Failed to mark asset as gifted.",
+            ),
       );
     } finally {
       setMarkingGifted(false);
@@ -149,12 +169,12 @@ export function AssetHandoffModal({
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-[var(--ink)]">
               <Send className="h-4 w-4 text-[var(--accent)]" />
-              Bagikan / Hibahkan Catatan
+              {pick("Bagikan / Hibahkan Catatan", "Share / Gift Record")}
             </span>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Tutup"
+              aria-label={pick("Tutup", "Close")}
               className="ios-press flex h-8 w-8 items-center justify-center rounded-full bg-[var(--well)] text-[var(--ink-secondary)]"
             >
               <X className="h-4 w-4" />
@@ -175,9 +195,18 @@ export function AssetHandoffModal({
           <div className="flex items-start gap-2.5 rounded-2xl bg-[var(--malachite-bg)] px-3.5 py-2.5 text-[12px] text-[var(--malachite)]">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
-              Lokasi penyimpanan Anda dan foto pribadi <strong>tidak</strong>{" "}
-              disertakan. Data catatan dikodekan langsung di tautan tanpa
-              disimpan di server.
+              {pick(
+                <>
+                  Lokasi penyimpanan Anda dan foto pribadi <strong>tidak</strong>{" "}
+                  disertakan. Data catatan dikodekan langsung di tautan tanpa
+                  disimpan di server.
+                </>,
+                <>
+                  Your storage location and private photos are{" "}
+                  <strong>never</strong> included. Record data stays directly in
+                  the link fragment without touching our servers.
+                </>,
+              )}
             </span>
           </div>
 
@@ -188,14 +217,14 @@ export function AssetHandoffModal({
                   htmlFor="handoff-recipient"
                   className="group-label mb-1 block px-0.5"
                 >
-                  Penerima
+                  {pick("Penerima", "Recipient")}
                 </label>
                 <input
                   id="handoff-recipient"
                   value={recipientName}
                   onChange={(e) => setRecipientName(e.target.value)}
                   maxLength={60}
-                  placeholder="mis. Adik / Istri"
+                  placeholder={pick("mis. Adik / Istri", "e.g. Spouse / Sibling")}
                   className="mineral-input"
                 />
               </div>
@@ -204,14 +233,14 @@ export function AssetHandoffModal({
                   htmlFor="handoff-sender"
                   className="group-label mb-1 block px-0.5"
                 >
-                  Dari
+                  {pick("Dari", "From")}
                 </label>
                 <input
                   id="handoff-sender"
                   value={senderName}
                   onChange={(e) => setSenderName(e.target.value)}
                   maxLength={60}
-                  placeholder="Nama Anda"
+                  placeholder={pick("Nama Anda", "Your name")}
                   className="mineral-input"
                 />
               </div>
@@ -222,14 +251,17 @@ export function AssetHandoffModal({
                 htmlFor="handoff-note"
                 className="group-label mb-1 block px-0.5"
               >
-                Catatan Serah Terima (Opsional)
+                {pick("Catatan Serah Terima (Opsional)", "Handoff Note (Optional)")}
               </label>
               <input
                 id="handoff-note"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={280}
-                placeholder="mis. Surat asli ada di amplop putih"
+                placeholder={pick(
+                  "mis. Surat asli ada di amplop putih",
+                  "e.g. Original receipt is inside the white envelope",
+                )}
                 className="mineral-input"
               />
             </div>
@@ -239,7 +271,7 @@ export function AssetHandoffModal({
                 <div className="flex items-center justify-between py-2.5">
                   <div>
                     <p className="text-[14px] text-[var(--ink)]">
-                      Sertakan nomor seri
+                      {pick("Sertakan nomor seri", "Include serial number")}
                     </p>
                     <p className="font-mono-code text-[11px] text-[var(--ink-muted)]">
                       {asset.details.serialNumber}
@@ -247,7 +279,10 @@ export function AssetHandoffModal({
                   </div>
                   <IosToggle
                     checked={includeSerial}
-                    ariaLabel="Sertakan nomor seri dalam tautan serah terima"
+                    ariaLabel={pick(
+                      "Sertakan nomor seri dalam tautan serah terima",
+                      "Include serial number in handoff link",
+                    )}
                     onChange={setIncludeSerial}
                   />
                 </div>
@@ -255,15 +290,18 @@ export function AssetHandoffModal({
               <div className="flex items-center justify-between py-2.5">
                 <div>
                   <p className="text-[14px] text-[var(--ink)]">
-                    Sertakan harga beli
+                    {pick("Sertakan harga beli", "Include purchase price")}
                   </p>
                   <p className="text-[11px] text-[var(--ink-muted)]">
-                    Nonaktifkan bila ini hadiah
+                    {pick("Nonaktifkan bila ini hadiah", "Turn off if this is a gift")}
                   </p>
                 </div>
                 <IosToggle
                   checked={includePurchasePrice}
-                  ariaLabel="Sertakan harga beli dalam tautan serah terima"
+                  ariaLabel={pick(
+                    "Sertakan harga beli dalam tautan serah terima",
+                    "Include purchase price in handoff link",
+                  )}
                   onChange={setIncludePurchasePrice}
                 />
               </div>
@@ -278,7 +316,7 @@ export function AssetHandoffModal({
               className="btn-primary flex w-full items-center justify-center gap-2 text-[15px]"
             >
               <MessageCircle className="h-4 w-4 text-[var(--titanium-warm)]" />
-              Kirim via WhatsApp
+              {pick("Kirim via WhatsApp", "Send via WhatsApp")}
             </a>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -291,7 +329,9 @@ export function AssetHandoffModal({
                 ) : (
                   <Copy className="h-4 w-4" />
                 )}
-                {copied ? "Tersalin" : "Salin Tautan"}
+                {copied
+                  ? pick("Tersalin", "Copied")
+                  : pick("Salin Tautan", "Copy Link")}
               </button>
               <button
                 type="button"
@@ -299,7 +339,7 @@ export function AssetHandoffModal({
                 className="btn-secondary flex items-center justify-center gap-1.5 text-[14px]"
               >
                 <Share2 className="h-4 w-4" />
-                Bagikan...
+                {pick("Bagikan...", "Share...")}
               </button>
             </div>
           </div>
@@ -308,13 +348,18 @@ export function AssetHandoffModal({
             <div className="mineral-group space-y-2 p-3.5">
               {markedGifted ? (
                 <p className="text-center text-[13px] font-medium text-[var(--malachite)]">
-                  Aset ini sudah ditandai sebagai Dihibahkan di brankas Anda.
+                  {pick(
+                    "Aset ini sudah ditandai sebagai Dihibahkan di brankas Anda.",
+                    "This asset is now marked as Gifted in your vault.",
+                  )}
                 </p>
               ) : (
                 <>
                   <p className="text-[12px] text-[var(--ink-muted)]">
-                    Sudah menyerahkan emas fisiknya? Tandai status aset di
-                    brankas Anda agar tidak lagi dihitung ke total aktif.
+                    {pick(
+                      "Sudah menyerahkan emas fisiknya? Tandai status aset di brankas Anda agar tidak lagi dihitung ke total aktif.",
+                      "Already handed over the physical gold? Mark it as Gifted so it no longer counts toward active holdings.",
+                    )}
                   </p>
                   <button
                     type="button"
@@ -323,8 +368,11 @@ export function AssetHandoffModal({
                     className="btn-tinted w-full text-[13px]"
                   >
                     {markingGifted
-                      ? "Memperbarui..."
-                      : "Tandai Aset Saya sebagai Dihibahkan"}
+                      ? pick("Memperbarui...", "Updating...")
+                      : pick(
+                          "Tandai Aset Saya sebagai Dihibahkan",
+                          "Mark My Asset as Gifted",
+                        )}
                   </button>
                 </>
               )}

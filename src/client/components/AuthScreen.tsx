@@ -10,6 +10,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { formatAuthError } from "../lib/authConfirm";
+import { LanguageTogglePill, useI18n } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
 import { BrandSeal } from "./BrandSeal";
 import type { LegalPage } from "./LegalScreen";
@@ -28,12 +29,6 @@ interface AuthScreenProps {
 }
 
 const RESEND_COOLDOWN_SECONDS = 60;
-
-const TABS: ReadonlyArray<readonly [Exclude<AuthMode, "recovery">, string]> = [
-  ["signin", "Masuk"],
-  ["signup", "Daftar"],
-  ["magic", "Tautan"],
-];
 
 function GoogleMark() {
   return (
@@ -67,6 +62,13 @@ export function AuthScreen({
   onOpenLegal,
   onBack,
 }: AuthScreenProps) {
+  const { locale, pick } = useI18n();
+  const TABS: ReadonlyArray<readonly [Exclude<AuthMode, "recovery">, string]> = [
+    ["signin", pick("Masuk", "Sign In")],
+    ["signup", pick("Daftar", "Sign Up")],
+    ["magic", pick("Tautan", "Link")],
+  ];
+
   const [mode, setMode] = useState<AuthMode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -155,7 +157,10 @@ export function AuthScreen({
     } catch (err) {
       triggerError(
         formatAuthError(
-          err instanceof Error ? err.message : "Gagal masuk. Silakan coba lagi.",
+          err instanceof Error
+            ? err.message
+            : pick("Gagal masuk. Silakan coba lagi.", "Sign-in failed. Please try again."),
+          locale,
         ),
       );
     } finally {
@@ -192,11 +197,19 @@ export function AuthScreen({
       }
 
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
-      setResendNote("Email baru sudah dikirim. Cek kotak masuk atau folder spam.");
+      setResendNote(
+        pick(
+          "Email baru sudah dikirim. Cek kotak masuk atau folder spam.",
+          "A new email has been sent. Check your inbox or spam folder.",
+        ),
+      );
     } catch (err) {
       triggerError(
         formatAuthError(
-          err instanceof Error ? err.message : "Gagal mengirim ulang email.",
+          err instanceof Error
+            ? err.message
+            : pick("Gagal mengirim ulang email.", "Failed to resend email."),
+          locale,
         ),
       );
     } finally {
@@ -231,15 +244,26 @@ export function AuthScreen({
       if (!response.ok || !data.url) {
         triggerError(
           data.code === "google_not_configured"
-            ? "Masuk dengan Google sedang dalam konfigurasi. Silakan gunakan email atau tautan masuk untuk sementara."
-            : "Gagal memulai masuk dengan Google. Silakan coba lagi.",
+            ? pick(
+                "Masuk dengan Google sedang dalam konfigurasi. Silakan gunakan email atau tautan masuk untuk sementara.",
+                "Google Sign-In is still being configured. Please use email or a sign-in link for now.",
+              )
+            : pick(
+                "Gagal memulai masuk dengan Google. Silakan coba lagi.",
+                "Failed to start Google Sign-In. Please try again.",
+              ),
         );
         setGoogleLoading(false);
         return;
       }
       window.location.assign(data.url);
     } catch {
-      triggerError("Gagal menghubungi server. Periksa koneksi Anda lalu coba lagi.");
+      triggerError(
+        pick(
+          "Gagal menghubungi server. Periksa koneksi Anda lalu coba lagi.",
+          "Could not reach the server. Check your connection and try again.",
+        ),
+      );
       setGoogleLoading(false);
     }
   }
@@ -252,40 +276,50 @@ export function AuthScreen({
   const pendingCopy = pending
     ? pending.kind === "signup"
       ? {
-          badge: "Verifikasi Email",
-          title: "Cek kotak masuk Anda",
-          description:
+          badge: pick("Verifikasi Email", "Email Verification"),
+          title: pick("Cek kotak masuk Anda", "Check your inbox"),
+          description: pick(
             "Kami telah mengirim tautan konfirmasi ke alamat email berikut. Klik tautan di dalam email untuk mengaktifkan akun Karatku Anda.",
+            "We sent a confirmation link to the email below. Click the link in the email to activate your Karatku account.",
+          ),
         }
       : pending.kind === "magic"
         ? {
-            badge: "Tautan Masuk",
-            title: "Tautan masuk terkirim",
-            description:
+            badge: pick("Tautan Masuk", "Sign-In Link"),
+            title: pick("Tautan masuk terkirim", "Sign-in link sent"),
+            description: pick(
               "Buka email Anda dan klik tautan masuk untuk langsung membuka brankas Karatku tanpa password.",
+              "Open your email and click the sign-in link to access your Karatku vault passwordlessly.",
+            ),
           }
         : {
-            badge: "Atur Ulang Password",
-            title: "Cek email pemulihan Anda",
-            description:
+            badge: pick("Atur Ulang Password", "Reset Password"),
+            title: pick("Cek email pemulihan Anda", "Check your recovery email"),
+            description: pick(
               "Jika email terdaftar, kami telah mengirim tautan untuk mengatur ulang password akun Karatku Anda.",
+              "If this email is registered, we sent a link to reset your Karatku password.",
+            ),
           }
     : null;
 
   return (
     <div className="flex min-h-[100dvh] flex-col justify-between px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+1.25rem)]">
-      {onBack && (
-        <div className="mx-auto mb-2 flex w-full max-w-sm items-center">
+      <div className="mx-auto mb-2 flex w-full max-w-sm items-center justify-between">
+        {onBack ? (
           <button
             type="button"
             onClick={onBack}
             className="ios-press inline-flex items-center gap-0.5 rounded-xl px-1.5 py-1.5 text-[15px] font-medium text-[var(--accent)]"
           >
             <ChevronLeft className="h-5 w-5 -ml-1" />
-            Brankas Lokal
+            {pick("Brankas Lokal", "Local Vault")}
           </button>
-        </div>
-      )}
+        ) : (
+          <div />
+        )}
+        <LanguageTogglePill />
+      </div>
+
       <div className="animate-view mx-auto flex w-full max-w-sm flex-1 flex-col justify-center">
         <div className="mb-8 flex flex-col items-center text-center">
           <BrandSeal size="lg" />
@@ -294,8 +328,14 @@ export function AuthScreen({
           </h1>
           <p className="mt-1 text-[14px] text-[var(--ink-muted)]">
             {onBack
-              ? "Masuk untuk sinkronisasi & cadangan cloud opsional"
-              : "Brankas logam mulia & perhiasan privat"}
+              ? pick(
+                  "Masuk untuk sinkronisasi & cadangan cloud opsional",
+                  "Sign in for optional cloud backup & sync",
+                )
+              : pick(
+                  "Brankas logam mulia & perhiasan privat",
+                  "Private gold bar & jewelry vault",
+                )}
           </p>
         </div>
 
@@ -327,8 +367,10 @@ export function AuthScreen({
               </div>
 
               <p className="text-[12px] leading-relaxed text-[var(--ink-tertiary)]">
-                Belum melihat email? Periksa folder <strong>Spam</strong> atau{" "}
-                <strong>Promosi</strong>, lalu pastikan alamat email sudah benar.
+                {pick(
+                  "Belum melihat email? Periksa folder Spam atau Promosi, lalu pastikan alamat email sudah benar.",
+                  "Don't see the email? Check your Spam or Promotions folder and verify your email address.",
+                )}
               </p>
 
               {error && (
@@ -355,10 +397,13 @@ export function AuthScreen({
                   className={`h-4 w-4 ${resending ? "animate-spin" : ""}`}
                 />
                 {resending
-                  ? "Mengirim ulang..."
+                  ? pick("Mengirim ulang...", "Resending...")
                   : resendCooldown > 0
-                    ? `Kirim ulang dalam ${resendCooldown} dtk`
-                    : "Kirim Ulang Email"}
+                    ? pick(
+                        `Kirim ulang dalam ${resendCooldown} dtk`,
+                        `Resend in ${resendCooldown}s`,
+                      )
+                    : pick("Kirim Ulang Email", "Resend Email")}
               </button>
 
               <button
@@ -372,7 +417,10 @@ export function AuthScreen({
                 className="ios-press flex w-full items-center justify-center gap-1.5 py-1.5 text-[13px] font-medium text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                Gunakan email lain atau kembali masuk
+                {pick(
+                  "Gunakan email lain atau kembali masuk",
+                  "Use another email or go back",
+                )}
               </button>
             </div>
           ) : mode === "recovery" ? (
@@ -383,14 +431,16 @@ export function AuthScreen({
             >
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
-                  Pemulihan Akun
+                  {pick("Pemulihan Akun", "Account Recovery")}
                 </p>
                 <h2 className="mt-0.5 text-[19px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
-                  Lupa password?
+                  {pick("Lupa password?", "Forgot password?")}
                 </h2>
                 <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                  Masukkan email akun Anda untuk menerima tautan pengaturan ulang
-                  password.
+                  {pick(
+                    "Masukkan email akun Anda untuk menerima tautan pengaturan ulang password.",
+                    "Enter your account email to receive a password reset link.",
+                  )}
                 </p>
               </div>
 
@@ -430,7 +480,9 @@ export function AuthScreen({
                 disabled={loading}
                 className="btn-primary w-full text-[15px]"
               >
-                {loading ? "Mengirim..." : "Kirim Tautan Atur Ulang"}
+                {loading
+                  ? pick("Mengirim...", "Sending...")
+                  : pick("Kirim Tautan Atur Ulang", "Send Reset Link")}
               </button>
 
               <button
@@ -442,7 +494,7 @@ export function AuthScreen({
                 className="btn-secondary flex w-full items-center justify-center gap-1.5 text-[14px]"
               >
                 <ArrowLeft className="h-4 w-4" />
-                Kembali ke Masuk
+                {pick("Kembali ke Masuk", "Back to Sign In")}
               </button>
             </form>
           ) : (
@@ -515,7 +567,7 @@ export function AuthScreen({
                           }}
                           className="ios-press text-[12px] font-medium text-[var(--accent)] hover:underline"
                         >
-                          Lupa password?
+                          {pick("Lupa password?", "Forgot password?")}
                         </button>
                       )}
                     </div>
@@ -533,15 +585,15 @@ export function AuthScreen({
                         minLength={6}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Minimal 6 karakter"
+                        placeholder={pick("Minimal 6 karakter", "At least 6 characters")}
                         className="mineral-input pl-10 pr-11"
                       />
                       <button
                         type="button"
                         aria-label={
                           showPassword
-                            ? "Sembunyikan password"
-                            : "Tampilkan password"
+                            ? pick("Sembunyikan password", "Hide password")
+                            : pick("Tampilkan password", "Show password")
                         }
                         onClick={() => setShowPassword((prev) => !prev)}
                         className="ios-press absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink)]"
@@ -568,7 +620,10 @@ export function AuthScreen({
                         onClick={() => void handleResendUnconfirmed()}
                         className="font-semibold underline underline-offset-2"
                       >
-                        Kirim ulang email verifikasi
+                        {pick(
+                          "Kirim ulang email verifikasi",
+                          "Resend verification email",
+                        )}
                       </button>
                     )}
                   </div>
@@ -580,18 +635,18 @@ export function AuthScreen({
                   className="btn-primary mt-1 w-full text-[15px]"
                 >
                   {loading
-                    ? "Memproses..."
+                    ? pick("Memproses...", "Processing...")
                     : mode === "magic"
-                      ? "Kirim Tautan Masuk"
+                      ? pick("Kirim Tautan Masuk", "Send Sign-In Link")
                       : mode === "signup"
-                        ? "Buat Akun"
-                        : "Masuk"}
+                        ? pick("Buat Akun", "Create Account")
+                        : pick("Masuk", "Sign In")}
                 </button>
               </form>
 
               <div className="my-4 flex items-center gap-3 text-[11px] font-medium text-[var(--ink-tertiary)]">
                 <div className="h-px flex-1 bg-[var(--sep)]" />
-                atau
+                {pick("atau", "or")}
                 <div className="h-px flex-1 bg-[var(--sep)]" />
               </div>
 
@@ -603,8 +658,8 @@ export function AuthScreen({
               >
                 <GoogleMark />
                 {googleLoading
-                  ? "Mengarahkan ke Google..."
-                  : "Lanjutkan dengan Google"}
+                  ? pick("Mengarahkan ke Google...", "Redirecting to Google...")
+                  : pick("Lanjutkan dengan Google", "Continue with Google")}
               </button>
             </div>
           )}
@@ -612,14 +667,19 @@ export function AuthScreen({
       </div>
 
       <footer className="mt-8 space-y-1.5 text-center text-[12px] text-[var(--ink-tertiary)]">
-        <p>Pencatatan pribadi. Tanpa penyimpanan fisik.</p>
+        <p>
+          {pick(
+            "Pencatatan pribadi. Tanpa penyimpanan fisik.",
+            "Personal record-keeping. Non-custodial.",
+          )}
+        </p>
         <div className="flex items-center justify-center gap-2 text-[12px]">
           <button
             type="button"
             onClick={() => onOpenLegal("privacy")}
             className="ios-press hover:text-[var(--ink-muted)] hover:underline"
           >
-            Kebijakan Privasi
+            {pick("Kebijakan Privasi", "Privacy Policy")}
           </button>
           <span aria-hidden="true">&middot;</span>
           <button
@@ -627,7 +687,7 @@ export function AuthScreen({
             onClick={() => onOpenLegal("terms")}
             className="ios-press hover:text-[var(--ink-muted)] hover:underline"
           >
-            Syarat &amp; Ketentuan
+            {pick("Syarat & Ketentuan", "Terms of Service")}
           </button>
         </div>
         <p className="font-mono-code text-[11px]">

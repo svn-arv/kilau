@@ -128,10 +128,13 @@ Personal gold vault and valuation PWA for the Indonesian market.
 | Photos & surat | **Unlimited** (local IndexedDB) | **Unlimited** (private cloud vault across devices) |
 | Reference prices | Daily Antam, UBS, Galeri 24 & spot | Daily Antam, UBS, Galeri 24 & spot |
 | Mode Privasi, PIN & CSV/JSON export | Included (never paywalled) | Included |
-| Dossier PDF Brankas & Waris | Not included | Included (printable family/waris inventory) |
+| Dossier PDF Brankas & Waris | Preview only (not printable) | Included (interactive preview, heir note & printable PDF) |
+| Simulasi Jual ("Jual yang Mana?") | Headline savings preview | Included (optimal item-by-item cash-out plan) |
+| Analitik Break-Even, DCA & What-If | Avg. cost / 24K gram | Included (true break-even, spread drag, brand ROI & simulator) |
 | Alert Harga Buyback (Email) | Not included | Included (automated daily threshold alerts) |
 | Scan Surat Toko (AI OCR) | Planned (Pro) | Planned (Pro) |
 | Kartu Kado / THR Emas (`/kado#...`) & Serah Terima Hibah (`/hibah#...`) | Included (100% client-side, non-custodial) | Included |
+| Bahasa Indonesia & English (`ID / EN`) | Included | Included |
 
 - Indonesian payment rails: **QRIS, e-wallets, and Virtual Accounts** via **Mayar.id** (or Midtrans Snap) — no credit-card auto-debit required.
 - Non-custodial social sharing: Karatku never holds funds or custodial digital gold (avoiding BI PJP / Bappebti / OJK custodial licensing). Both **Kartu Kado / THR Emas** (`/kado#<base64url>`) and **Hibah / Serah Terima Catatan** (`/hibah#<base64url>`) encode payloads strictly in URL hash fragments (never transmitted to servers) and strip private storage locations and private photos.

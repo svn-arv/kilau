@@ -28,6 +28,7 @@ import {
   type FullAsset,
   type StorageLocation,
 } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import {
   deleteGuestAssetDocument,
   getLocalDocumentUrl,
@@ -37,14 +38,14 @@ import {
 } from "../lib/localVault";
 import { isPdfPath } from "../lib/image";
 import {
-  BRAND_LABELS,
-  CATEGORY_LABELS,
-  DISPOSAL_LABELS,
-  DOC_TYPE_LABELS,
-  GOLD_COLOR_LABELS,
-  GOLD_COLOR_OPTIONS,
-  JEWELRY_TYPE_LABELS,
-  STATUS_LABELS,
+  getBrandLabels,
+  getCategoryLabels,
+  getDisposalLabels,
+  getDocTypeLabels,
+  getGoldColorLabels,
+  getGoldColorOptions,
+  getJewelryTypeLabels,
+  getStatusLabels,
 } from "../lib/labels";
 import { AssetHandoffModal } from "./AssetHandoffModal";
 import { CurrencyInput } from "./FormattedInputs";
@@ -68,14 +69,6 @@ interface AssetDetailModalProps {
   onDocumentsChanged: () => Promise<void>;
 }
 
-const MODE_LABELS: Record<ValuationExplanation["mode"], string> = {
-  lm_exact: "Pecahan tepat merek",
-  lm_brand_gram: "Harga per gram merek",
-  lm_ref_fallback: "Fallback harga acuan 24K",
-  jewelry: "Harga pasar emas 24K",
-  jewelry_invoice: "Harga nota toko",
-};
-
 export function AssetDetailModal({
   userId,
   asset,
@@ -88,6 +81,24 @@ export function AssetDetailModal({
   onDispose,
   onDocumentsChanged,
 }: AssetDetailModalProps) {
+  const { locale, pick } = useI18n();
+  const brandLabels = getBrandLabels(locale);
+  const categoryLabels = getCategoryLabels(locale);
+  const disposalLabels = getDisposalLabels(locale);
+  const docTypeLabels = getDocTypeLabels(locale);
+  const goldColorLabels = getGoldColorLabels(locale);
+  const goldColorOptions = getGoldColorOptions(locale);
+  const jewelryTypeLabels = getJewelryTypeLabels(locale);
+  const statusLabels = getStatusLabels(locale);
+
+  const MODE_LABELS: Record<ValuationExplanation["mode"], string> = {
+    lm_exact: pick("Pecahan tepat merek", "Exact brand denomination"),
+    lm_brand_gram: pick("Harga per gram merek", "Brand per-gram rate"),
+    lm_ref_fallback: pick("Fallback harga acuan 24K", "24K reference fallback"),
+    jewelry: pick("Harga pasar emas 24K", "24K market melt value"),
+    jewelry_invoice: pick("Harga nota toko", "Shop invoice value"),
+  };
+
   const isGuest = userId === GUEST_USER_ID;
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [lightboxDoc, setLightboxDoc] = useState<{
@@ -159,7 +170,7 @@ export function AssetDetailModal({
 
   const locationName =
     locations.find((loc) => loc.id === asset.storageLocationId)?.name ??
-    "Belum ditentukan";
+    pick("Belum ditentukan", "Unassigned");
   const totalCost = asset.purchasePriceIdr + asset.makingFeeIdr;
   const pnl = asset.disposal
     ? asset.disposal.salePriceIdr - totalCost
@@ -172,7 +183,7 @@ export function AssetDetailModal({
   const isActive = asset.status === "owned" || asset.status === "pawned";
   const hasReceiptDoc = asset.documents.some((d) => d.doc_type === "receipt");
   const missingReceiptFile = asset.details.hasReceipt && !hasReceiptDoc;
-  const colorSwatch = GOLD_COLOR_OPTIONS.find(
+  const colorSwatch = goldColorOptions.find(
     (c) => c.value === asset.details.goldColor,
   )?.swatch;
   const showInvoiceBasisHint =
@@ -190,7 +201,11 @@ export function AssetDetailModal({
       }
       await onDocumentsChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal unggah dokumen.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : pick("Gagal unggah dokumen.", "Failed to upload document."),
+      );
     } finally {
       setUploading(false);
     }
@@ -206,7 +221,11 @@ export function AssetDetailModal({
       }
       await onDocumentsChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal hapus dokumen.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : pick("Gagal hapus dokumen.", "Failed to delete document."),
+      );
     }
   }
 
@@ -223,7 +242,11 @@ export function AssetDetailModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal mencatat keluar.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : pick("Gagal mencatat keluar.", "Failed to record disposal."),
+      );
     }
   }
 
@@ -244,17 +267,17 @@ export function AssetDetailModal({
               onClick={onClose}
               className="ios-press min-w-[52px] text-left text-[16px] text-[var(--ink-secondary)]"
             >
-              Tutup
+              {pick("Tutup", "Close")}
             </button>
             <p className="truncate px-2 text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
-              {CATEGORY_LABELS[asset.category]}
+              {categoryLabels[asset.category]}
             </p>
             <button
               type="button"
               onClick={onEdit}
               className="ios-press min-w-[52px] text-right text-[16px] font-semibold text-[var(--accent)]"
             >
-              Edit
+              {pick("Edit", "Edit")}
             </button>
           </div>
         </div>
@@ -265,13 +288,15 @@ export function AssetDetailModal({
               {asset.name}
             </h2>
             <p className="mt-0.5 px-0.5 text-[13px] text-[var(--ink-muted)]">
-              {STATUS_LABELS[asset.status]} &middot; {locationName}
+              {statusLabels[asset.status]} &middot; {locationName}
             </p>
 
             <div className="titanium-card mt-3 rounded-[22px] p-5">
               <div className="relative">
                 <p className="text-[12px] font-medium text-[var(--titanium-muted)]">
-                  {asset.disposal ? "Harga Jual Aktual" : "Estimasi Buyback"}
+                  {asset.disposal
+                    ? pick("Harga Jual Aktual", "Actual Sale Price")
+                    : pick("Estimasi Buyback", "Estimated Buyback")}
                 </p>
                 <p
                   className={`tnum mt-1.5 text-[32px] font-semibold leading-none tracking-[-0.03em] text-[#f4f6f4] ${privacyBlur}`}
@@ -288,7 +313,7 @@ export function AssetDetailModal({
                 <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/[0.1] pt-3">
                   <div>
                     <p className="text-[11px] text-[var(--titanium-muted)]">
-                      Total Modal
+                      {pick("Total Modal", "Total Cost Basis")}
                     </p>
                     <p
                       className={`tnum mt-0.5 text-[13px] font-medium text-[#eceeea] ${privacyBlur}`}
@@ -298,7 +323,9 @@ export function AssetDetailModal({
                   </div>
                   <div>
                     <p className="text-[11px] text-[var(--titanium-muted)]">
-                      {asset.disposal ? "Realisasi P&L" : "Potensi P&L"}
+                      {asset.disposal
+                        ? pick("Realisasi P&L", "Realized P&L")
+                        : pick("Potensi P&L", "Unrealized P&L")}
                     </p>
                     <p
                       className={`tnum mt-0.5 text-[13px] font-medium ${privacyBlur} ${
@@ -317,10 +344,14 @@ export function AssetDetailModal({
           </div>
 
           <section>
-            <p className="group-label mb-1.5 px-4">Rincian Valuasi</p>
+            <p className="group-label mb-1.5 px-4">
+              {pick("Rincian Valuasi", "Valuation Breakdown")}
+            </p>
             <dl className="mineral-group overflow-hidden text-[14px]">
               <div className="flex items-center justify-between px-4 py-3">
-                <dt className="text-[var(--ink-muted)]">Dasar hitung</dt>
+                <dt className="text-[var(--ink-muted)]">
+                  {pick("Dasar hitung", "Basis")}
+                </dt>
                 <dd className="font-medium text-[var(--ink)]">
                   {MODE_LABELS[explanation.mode]}
                 </dd>
@@ -334,8 +365,11 @@ export function AssetDetailModal({
                     <div className="flex items-center justify-between">
                       <dt className="text-[var(--ink-muted)]">
                         {explanation.mode === "jewelry_invoice"
-                          ? "Harga nota toko"
-                          : "Nilai emas sebelum potongan"}
+                          ? pick("Harga nota toko", "Shop invoice price")
+                          : pick(
+                              "Nilai emas sebelum potongan",
+                              "Gold value before haircut",
+                            )}
                       </dt>
                       <dd className={`tnum text-[var(--ink)] ${privacyBlur}`}>
                         {formatIdr(Math.round(explanation.grossMetalValueIdr))}
@@ -343,17 +377,20 @@ export function AssetDetailModal({
                     </div>
                     <p className="tnum mt-0.5 text-[11px] text-[var(--ink-tertiary)]">
                       {explanation.mode === "jewelry_invoice"
-                        ? "Mengikuti nominal beli yang tertera pada surat toko"
+                        ? pick(
+                            "Mengikuti nominal beli yang tertera pada surat toko",
+                            "Based on the purchase price printed on the shop receipt",
+                          )
                         : `${formatGrams(asset.details.netGoldWeightG)} × ${asset.details.purityPct}% × ${privacyBlur ? "••••" : formatIdr(explanation.ref24kBuybackIdr)}`}
                     </p>
                   </div>
                   <div className="ml-4 h-px bg-[var(--sep)]" />
                   <div className="flex items-center justify-between px-4 py-3">
                     <dt className="text-[var(--ink-muted)]">
-                      Potongan{" "}
+                      {pick("Potongan", "Haircut")}{" "}
                       {asset.details.hasReceipt
-                        ? "(surat toko)"
-                        : "(tanpa surat)"}
+                        ? pick("(surat toko)", "(with receipt)")
+                        : pick("(tanpa surat)", "(no receipt)")}
                     </dt>
                     <dd
                       className={`tnum font-medium text-[var(--hematite)] ${privacyBlur}`}
@@ -369,7 +406,10 @@ export function AssetDetailModal({
                       <div className="ml-4 h-px bg-[var(--sep)]" />
                       <div className="flex items-center justify-between px-4 py-3">
                         <dt className="text-[var(--ink-muted)]">
-                          Ongkos bikin (tidak kembali)
+                          {pick(
+                            "Ongkos bikin (tidak kembali)",
+                            "Making fee (non-refundable)",
+                          )}
                         </dt>
                         <dd
                           className={`tnum text-[var(--ink-secondary)] ${privacyBlur}`}
@@ -388,7 +428,7 @@ export function AssetDetailModal({
                     <div className="ml-4 h-px bg-[var(--sep)]" />
                     <div className="flex items-center justify-between px-4 py-3">
                       <dt className="text-[var(--ink-muted)]">
-                        Setara murni 24K
+                        {pick("Setara murni 24K", "Pure 24K equivalent")}
                       </dt>
                       <dd className="tnum text-[var(--ink)]">
                         {formatGrams(explanation.pureGrams)}
@@ -399,7 +439,7 @@ export function AssetDetailModal({
                         <div className="ml-4 h-px bg-[var(--sep)]" />
                         <div className="flex items-center justify-between px-4 py-3">
                           <dt className="text-[var(--ink-muted)]">
-                            Harga jual hari ini
+                            {pick("Harga jual hari ini", "Today's sell price")}
                           </dt>
                           <dd
                             className={`tnum text-[var(--ink)] ${privacyBlur}`}
@@ -428,18 +468,33 @@ export function AssetDetailModal({
 
             {showInvoiceBasisHint && (
               <p className="mt-2 px-4 text-[12px] leading-relaxed text-[var(--ink-muted)]">
-                Selisih cukup besar karena dihitung dari harga pasar 24K. Jika
-                toko membeli kembali dari harga nota, ketuk <strong>Edit</strong>{" "}
-                lalu pilih <strong>Harga Nota Toko</strong>.
+                {pick(
+                  <>
+                    Selisih cukup besar karena dihitung dari harga pasar 24K. Jika
+                    toko membeli kembali dari harga nota, ketuk{" "}
+                    <strong>Edit</strong> lalu pilih{" "}
+                    <strong>Harga Nota Toko</strong>.
+                  </>,
+                  <>
+                    Large gap because this uses the 24K market rate. If your shop
+                    buys back based on the original receipt, tap{" "}
+                    <strong>Edit</strong> and pick{" "}
+                    <strong>Shop Invoice Price</strong>.
+                  </>,
+                )}
               </p>
             )}
           </section>
 
           <section>
-            <p className="group-label mb-1.5 px-4">Spesifikasi</p>
+            <p className="group-label mb-1.5 px-4">
+              {pick("Spesifikasi", "Specifications")}
+            </p>
             <dl className="mineral-group overflow-hidden text-[14px]">
               <div className="flex items-center justify-between px-4 py-3">
-                <dt className="text-[var(--ink-muted)]">Berat bersih</dt>
+                <dt className="text-[var(--ink-muted)]">
+                  {pick("Berat bersih", "Net weight")}
+                </dt>
                 <dd className="tnum text-[var(--ink)]">
                   {formatGrams(asset.details.netGoldWeightG)}
                 </dd>
@@ -448,7 +503,9 @@ export function AssetDetailModal({
                 <>
                   <div className="ml-4 h-px bg-[var(--sep)]" />
                   <div className="flex items-center justify-between px-4 py-3">
-                    <dt className="text-[var(--ink-muted)]">Berat kotor</dt>
+                    <dt className="text-[var(--ink-muted)]">
+                      {pick("Berat kotor", "Gross weight")}
+                    </dt>
                     <dd className="tnum text-[var(--ink)]">
                       {formatGrams(asset.details.grossWeightG)}
                     </dd>
@@ -457,7 +514,9 @@ export function AssetDetailModal({
               )}
               <div className="ml-4 h-px bg-[var(--sep)]" />
               <div className="flex items-center justify-between px-4 py-3">
-                <dt className="text-[var(--ink-muted)]">Kadar</dt>
+                <dt className="text-[var(--ink-muted)]">
+                  {pick("Kadar", "Purity")}
+                </dt>
                 <dd className="tnum text-[var(--ink)]">
                   {asset.details.karatLabel ?? "Custom"} (
                   {asset.details.purityPct}%)
@@ -465,23 +524,29 @@ export function AssetDetailModal({
               </div>
               <div className="ml-4 h-px bg-[var(--sep)]" />
               <div className="flex items-center justify-between px-4 py-3">
-                <dt className="text-[var(--ink-muted)]">Setara 24K</dt>
+                <dt className="text-[var(--ink-muted)]">
+                  {pick("Setara 24K", "24K equivalent")}
+                </dt>
                 <dd className="tnum text-[var(--ink)]">
                   {formatGrams(pureGrams)}
                 </dd>
               </div>
               <div className="ml-4 h-px bg-[var(--sep)]" />
               <div className="flex items-center justify-between px-4 py-3">
-                <dt className="text-[var(--ink-muted)]">Tanggal beli</dt>
+                <dt className="text-[var(--ink-muted)]">
+                  {pick("Tanggal beli", "Acquired date")}
+                </dt>
                 <dd className="tnum text-[var(--ink)]">{asset.acquiredAt}</dd>
               </div>
               {asset.category === "logam_mulia" && asset.details.brand && (
                 <>
                   <div className="ml-4 h-px bg-[var(--sep)]" />
                   <div className="flex items-center justify-between px-4 py-3">
-                    <dt className="text-[var(--ink-muted)]">Merek</dt>
+                    <dt className="text-[var(--ink-muted)]">
+                      {pick("Merek", "Brand")}
+                    </dt>
                     <dd className="text-[var(--ink)]">
-                      {BRAND_LABELS[asset.details.brand]}
+                      {brandLabels[asset.details.brand]}
                     </dd>
                   </div>
                 </>
@@ -490,7 +555,9 @@ export function AssetDetailModal({
                 <>
                   <div className="ml-4 h-px bg-[var(--sep)]" />
                   <div className="flex items-center justify-between px-4 py-3">
-                    <dt className="text-[var(--ink-muted)]">Seri</dt>
+                    <dt className="text-[var(--ink-muted)]">
+                      {pick("Seri", "Series")}
+                    </dt>
                     <dd className="text-[var(--ink)]">{asset.details.series}</dd>
                   </div>
                 </>
@@ -499,7 +566,9 @@ export function AssetDetailModal({
                 <>
                   <div className="ml-4 h-px bg-[var(--sep)]" />
                   <div className="flex items-center justify-between px-4 py-3">
-                    <dt className="text-[var(--ink-muted)]">Tahun cetak</dt>
+                    <dt className="text-[var(--ink-muted)]">
+                      {pick("Tahun cetak", "Mint year")}
+                    </dt>
                     <dd className="tnum text-[var(--ink)]">
                       {asset.details.productionYear}
                     </dd>
@@ -510,9 +579,13 @@ export function AssetDetailModal({
                 <>
                   <div className="ml-4 h-px bg-[var(--sep)]" />
                   <div className="flex items-center justify-between px-4 py-3">
-                    <dt className="text-[var(--ink-muted)]">Kemasan</dt>
+                    <dt className="text-[var(--ink-muted)]">
+                      {pick("Kemasan", "Packaging")}
+                    </dt>
                     <dd className="text-[var(--ink)]">
-                      {asset.details.packagingIntact ? "Utuh" : "Terbuka"}
+                      {asset.details.packagingIntact
+                        ? pick("Utuh", "Intact")
+                        : pick("Terbuka", "Opened")}
                     </dd>
                   </div>
                 </>
@@ -521,7 +594,9 @@ export function AssetDetailModal({
                 <>
                   <div className="ml-4 h-px bg-[var(--sep)]" />
                   <div className="flex items-center justify-between px-4 py-3">
-                    <dt className="text-[var(--ink-muted)]">No. seri</dt>
+                    <dt className="text-[var(--ink-muted)]">
+                      {pick("No. seri", "Serial no.")}
+                    </dt>
                     <dd className="font-mono-code text-[13px] text-[var(--ink)]">
                       {asset.details.serialNumber}
                     </dd>
@@ -532,9 +607,11 @@ export function AssetDetailModal({
                 <>
                   <div className="ml-4 h-px bg-[var(--sep)]" />
                   <div className="flex items-center justify-between px-4 py-3">
-                    <dt className="text-[var(--ink-muted)]">Jenis</dt>
+                    <dt className="text-[var(--ink-muted)]">
+                      {pick("Jenis", "Type")}
+                    </dt>
                     <dd className="text-[var(--ink)]">
-                      {JEWELRY_TYPE_LABELS[asset.details.jewelryType]}
+                      {jewelryTypeLabels[asset.details.jewelryType]}
                     </dd>
                   </div>
                 </>
@@ -543,13 +620,15 @@ export function AssetDetailModal({
                 <>
                   <div className="ml-4 h-px bg-[var(--sep)]" />
                   <div className="flex items-center justify-between px-4 py-3">
-                    <dt className="text-[var(--ink-muted)]">Warna</dt>
+                    <dt className="text-[var(--ink-muted)]">
+                      {pick("Warna", "Color")}
+                    </dt>
                     <dd className="flex items-center gap-1.5 text-[var(--ink)]">
                       <span
                         className="h-3 w-3 rounded-full border border-black/15"
                         style={{ backgroundColor: colorSwatch }}
                       />
-                      {GOLD_COLOR_LABELS[asset.details.goldColor]}
+                      {goldColorLabels[asset.details.goldColor]}
                     </dd>
                   </div>
                 </>
@@ -558,7 +637,9 @@ export function AssetDetailModal({
                 <>
                   <div className="ml-4 h-px bg-[var(--sep)]" />
                   <div className="flex items-center justify-between px-4 py-3">
-                    <dt className="text-[var(--ink-muted)]">No. surat</dt>
+                    <dt className="text-[var(--ink-muted)]">
+                      {pick("No. surat", "Invoice no.")}
+                    </dt>
                     <dd className="font-mono-code text-[13px] text-[var(--ink)]">
                       {asset.details.invoiceNumber}
                     </dd>
@@ -569,7 +650,9 @@ export function AssetDetailModal({
                 <>
                   <div className="ml-4 h-px bg-[var(--sep)]" />
                   <div className="flex items-center justify-between px-4 py-3">
-                    <dt className="text-[var(--ink-muted)]">Toko</dt>
+                    <dt className="text-[var(--ink-muted)]">
+                      {pick("Toko", "Shop")}
+                    </dt>
                     <dd className="text-[var(--ink)]">{asset.sellerName}</dd>
                   </div>
                 </>
@@ -579,7 +662,7 @@ export function AssetDetailModal({
                   <div className="ml-4 h-px bg-[var(--sep)]" />
                   <div className="px-4 py-3">
                     <dt className="text-[12px] text-[var(--ink-muted)]">
-                      Catatan
+                      {pick("Catatan", "Notes")}
                     </dt>
                     <dd className="mt-1 text-[14px] text-[var(--ink-secondary)]">
                       {asset.notes}
@@ -592,16 +675,22 @@ export function AssetDetailModal({
 
           <section>
             <div className="mb-1.5 flex items-baseline justify-between px-4">
-              <p className="group-label">Brankas Surat &amp; Foto</p>
+              <p className="group-label">
+                {pick("Brankas Surat & Foto", "Receipts & Photos Vault")}
+              </p>
               <span className="tnum text-[11px] text-[var(--ink-tertiary)]">
-                {asset.documents.length} arsip
+                {asset.documents.length}{" "}
+                {pick("arsip", asset.documents.length === 1 ? "file" : "files")}
               </span>
             </div>
 
             <div className="mineral-group space-y-3 p-4">
               {missingReceiptFile && (
                 <p className="rounded-xl bg-[var(--hematite-bg)] px-3 py-2 text-[12px] text-[var(--hematite)]">
-                  Surat toko ditandai ada, tetapi fotonya belum diunggah.
+                  {pick(
+                    "Surat toko ditandai ada, tetapi fotonya belum diunggah.",
+                    "Marked as having a receipt, but no photo is uploaded yet.",
+                  )}
                 </p>
               )}
 
@@ -611,15 +700,17 @@ export function AssetDetailModal({
                   onChange={(e) => setDocType(e.target.value as DocType)}
                   className="mineral-input !w-auto max-w-[152px] !pl-3 text-[13px]"
                 >
-                  {(Object.keys(DOC_TYPE_LABELS) as DocType[]).map((key) => (
+                  {(Object.keys(docTypeLabels) as DocType[]).map((key) => (
                     <option key={key} value={key}>
-                      {DOC_TYPE_LABELS[key]}
+                      {docTypeLabels[key]}
                     </option>
                   ))}
                 </select>
                 <label className="btn-primary flex flex-1 cursor-pointer items-center justify-center gap-1.5 px-3 text-[13px]">
                   <Upload className="h-3.5 w-3.5" />
-                  {uploading ? "Mengunggah..." : "Unggah"}
+                  {uploading
+                    ? pick("Mengunggah...", "Uploading...")
+                    : pick("Unggah", "Upload")}
                   <input
                     type="file"
                     accept="image/*,application/pdf"
@@ -633,7 +724,10 @@ export function AssetDetailModal({
                 </label>
                 <label
                   className="btn-secondary flex h-[46px] w-[46px] shrink-0 cursor-pointer items-center justify-center"
-                  title="Ambil foto dengan kamera"
+                  title={pick(
+                    "Ambil foto dengan kamera",
+                    "Take photo with camera",
+                  )}
                 >
                   <Camera className="h-4 w-4" />
                   <input
@@ -656,7 +750,7 @@ export function AssetDetailModal({
                     const url = signedUrls[doc.id];
                     const isPdf = isPdfPath(doc.storage_path);
                     const label =
-                      DOC_TYPE_LABELS[doc.doc_type as DocType] ?? doc.doc_type;
+                      docTypeLabels[doc.doc_type as DocType] ?? doc.doc_type;
 
                     return (
                       <div
@@ -679,7 +773,7 @@ export function AssetDetailModal({
                           <div className="flex h-28 w-full flex-col items-center justify-center gap-1 bg-[var(--well)] text-[var(--ink-secondary)]">
                             <FileText className="h-6 w-6" />
                             <span className="text-[11px] font-medium">
-                              {isPdf ? "PDF" : "Memuat..."}
+                              {isPdf ? "PDF" : pick("Memuat...", "Loading...")}
                             </span>
                           </div>
                         )}
@@ -700,7 +794,7 @@ export function AssetDetailModal({
                                 target="_blank"
                                 rel="noreferrer"
                                 className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--well)]"
-                                aria-label="Buka file asli"
+                                aria-label={pick("Buka file asli", "Open original file")}
                               >
                                 <ExternalLink className="h-3.5 w-3.5" />
                               </a>
@@ -709,7 +803,7 @@ export function AssetDetailModal({
                               type="button"
                               onClick={() => void handleDeleteDoc(doc)}
                               className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--hematite)] hover:bg-[var(--hematite-bg)]"
-                              aria-label="Hapus dokumen"
+                              aria-label={pick("Hapus dokumen", "Delete document")}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -729,7 +823,7 @@ export function AssetDetailModal({
               className="mineral-group space-y-2.5 p-4"
             >
               <p className="text-[15px] font-semibold text-[var(--ink)]">
-                Cairkan / Catat Aset Keluar
+                {pick("Cairkan / Catat Aset Keluar", "Cash Out / Record Exit")}
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <select
@@ -747,13 +841,11 @@ export function AssetDetailModal({
                   }}
                   className="mineral-input"
                 >
-                  {(Object.keys(DISPOSAL_LABELS) as DisposalType[]).map(
-                    (key) => (
-                      <option key={key} value={key}>
-                        {DISPOSAL_LABELS[key]}
-                      </option>
-                    ),
-                  )}
+                  {(Object.keys(disposalLabels) as DisposalType[]).map((key) => (
+                    <option key={key} value={key}>
+                      {disposalLabels[key]}
+                    </option>
+                  ))}
                 </select>
                 <input
                   type="date"
@@ -766,18 +858,21 @@ export function AssetDetailModal({
               <CurrencyInput
                 value={salePriceIdr}
                 onChange={(val) => setSalePriceIdr(val ?? 0)}
-                placeholder="Harga jual aktual (Rp)"
+                placeholder={pick(
+                  "Harga jual aktual (Rp)",
+                  "Actual sale price (Rp)",
+                )}
               />
               <input
                 value={buyerName}
                 onChange={(e) => setBuyerName(e.target.value)}
-                placeholder="Pembeli / toko emas"
+                placeholder={pick("Pembeli / toko emas", "Buyer / gold shop")}
                 className="mineral-input"
               />
               <input
                 value={disposalNotes}
                 onChange={(e) => setDisposalNotes(e.target.value)}
-                placeholder="Catatan (opsional)"
+                placeholder={pick("Catatan (opsional)", "Notes (optional)")}
                 className="mineral-input"
               />
               <div className="flex gap-2 pt-1">
@@ -786,10 +881,10 @@ export function AssetDetailModal({
                   onClick={() => setShowDispose(false)}
                   className="btn-secondary flex-1 text-[14px]"
                 >
-                  Batal
+                  {pick("Batal", "Cancel")}
                 </button>
                 <button type="submit" className="btn-primary flex-1 text-[14px]">
-                  Simpan
+                  {pick("Simpan", "Save")}
                 </button>
               </div>
             </form>
@@ -810,7 +905,7 @@ export function AssetDetailModal({
                   className="btn-tinted flex w-full items-center justify-center gap-2 text-[15px]"
                 >
                   <Send className="h-4 w-4" />
-                  Bagikan / Hibahkan Catatan
+                  {pick("Bagikan / Hibahkan Catatan", "Share / Gift Record")}
                 </button>
                 <button
                   type="button"
@@ -818,21 +913,28 @@ export function AssetDetailModal({
                   className="btn-primary flex w-full items-center justify-center gap-2 text-[15px]"
                 >
                   <Coins className="h-4 w-4 text-[var(--titanium-warm)]" />
-                  Cairkan / Catat Keluar
+                  {pick("Cairkan / Catat Keluar", "Cash Out / Record Exit")}
                 </button>
               </>
             )}
             <button
               type="button"
               onClick={() => {
-                if (window.confirm(`Hapus "${asset.name}" permanen?`)) {
+                if (
+                  window.confirm(
+                    pick(
+                      `Hapus "${asset.name}" permanen?`,
+                      `Permanently delete "${asset.name}"?`,
+                    ),
+                  )
+                ) {
                   void onDelete().then(onClose);
                 }
               }}
               className="ios-press mineral-group flex min-h-[46px] w-full items-center justify-center gap-2 text-[15px] font-medium text-[var(--hematite)]"
             >
               <Trash2 className="h-4 w-4" />
-              Hapus Aset
+              {pick("Hapus Aset", "Delete Asset")}
             </button>
           </div>
         </div>
@@ -861,7 +963,7 @@ export function AssetDetailModal({
               type="button"
               onClick={() => setLightboxDoc(null)}
               className="ios-press flex h-9 w-9 items-center justify-center rounded-full bg-white/15"
-              aria-label="Tutup pratinjau"
+              aria-label={pick("Tutup pratinjau", "Close preview")}
             >
               <X className="h-5 w-5" />
             </button>

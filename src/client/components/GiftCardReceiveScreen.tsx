@@ -6,10 +6,11 @@ import {
   formatIdr,
 } from "../../shared/gold";
 import type { PriceSnapshotRow } from "../lib/api";
-import { BRAND_LABELS } from "../lib/labels";
+import { LanguageTogglePill, useI18n } from "../lib/i18n";
+import { getBrandLabels } from "../lib/labels";
 import {
-  GIFT_DELIVERY_LABELS,
-  GIFT_OCCASION_LABELS,
+  getGiftDeliveryLabels,
+  getGiftOccasionLabels,
   type GiftCardPayload,
 } from "../lib/shareGold";
 import { BrandSeal } from "./BrandSeal";
@@ -31,6 +32,11 @@ export function GiftCardReceiveScreen({
   onCreateOwn,
   onOpenVault,
 }: GiftCardReceiveScreenProps) {
+  const { locale, pick } = useI18n();
+  const brandLabels = getBrandLabels(locale);
+  const occasionLabels = getGiftOccasionLabels(locale);
+  const deliveryLabels = getGiftDeliveryLabels(locale);
+
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,17 +44,22 @@ export function GiftCardReceiveScreen({
   if (!card) {
     return (
       <div className="flex min-h-[100dvh] flex-col items-center justify-center px-5">
+        <div className="mb-4">
+          <LanguageTogglePill />
+        </div>
         <div className="animate-view mineral-group w-full max-w-sm space-y-4 p-6 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--hematite-bg)] text-[var(--hematite)]">
             <AlertCircle className="h-6 w-6" />
           </div>
           <div>
             <h1 className="text-[18px] font-semibold text-[var(--ink)]">
-              Kartu kado tidak valid
+              {pick("Kartu kado tidak valid", "Invalid gift card link")}
             </h1>
             <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-              Tautan kartu emas tidak lengkap atau rusak. Minta pengirim untuk
-              mengirim ulang tautan.
+              {pick(
+                "Tautan kartu emas tidak lengkap atau rusak. Minta pengirim untuk mengirim ulang tautan.",
+                "This gold card link is incomplete or corrupted. Ask the sender to share it again.",
+              )}
             </p>
           </div>
           <button
@@ -56,14 +67,14 @@ export function GiftCardReceiveScreen({
             onClick={onOpenVault}
             className="btn-primary w-full text-[15px]"
           >
-            Buka Karatku
+            {pick("Buka Karatku", "Open Karatku")}
           </button>
         </div>
       </div>
     );
   }
 
-  const brandLabel = BRAND_LABELS[card.brand] ?? card.brand;
+  const brandLabel = brandLabels[card.brand] ?? card.brand;
   const liveLm = calculateLmValuation({
     brand: card.brand,
     netGoldWeightG: card.grams,
@@ -84,7 +95,10 @@ export function GiftCardReceiveScreen({
       setError(
         err instanceof Error
           ? err.message
-          : "Gagal menyimpan ke brankas Karatku.",
+          : pick(
+              "Gagal menyimpan ke brankas Karatku.",
+              "Failed to save to your Karatku vault.",
+            ),
       );
     } finally {
       setSaving(false);
@@ -92,12 +106,16 @@ export function GiftCardReceiveScreen({
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col justify-between px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+2rem)]">
+    <div className="flex min-h-[100dvh] flex-col justify-between px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+1.5rem)]">
+      <div className="mx-auto flex w-full max-w-sm justify-end">
+        <LanguageTogglePill />
+      </div>
+
       <div className="animate-view mx-auto flex w-full max-w-sm flex-1 flex-col justify-center space-y-4">
         <div className="flex flex-col items-center text-center">
           <BrandSeal size="md" />
           <p className="mt-2.5 text-[12px] font-medium uppercase tracking-[0.08em] text-[var(--accent)]">
-            Kartu Kado Emas · Karatku
+            {pick("Kartu Kado Emas · Karatku", "Gold Gift Card · Karatku")}
           </p>
         </div>
 
@@ -107,7 +125,7 @@ export function GiftCardReceiveScreen({
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-[var(--titanium-warm)]">
                 <Gift className="h-3.5 w-3.5" />
-                {GIFT_OCCASION_LABELS[card.occasion]}
+                {occasionLabels[card.occasion]}
               </span>
               <span className="font-mono-code text-[11px] text-[#aba3a5]">
                 {card.createdDate}
@@ -117,7 +135,7 @@ export function GiftCardReceiveScreen({
             <div className="mt-5">
               {card.recipientName && (
                 <p className="text-[13px] text-[#aba3a5]">
-                  Untuk{" "}
+                  {pick("Untuk", "For")}{" "}
                   <strong className="font-medium text-[#f5f6f4]">
                     {card.recipientName}
                   </strong>
@@ -127,7 +145,7 @@ export function GiftCardReceiveScreen({
                 {formatGrams(card.grams)} {brandLabel}
               </h1>
               <p className="mt-1 text-[12px] text-[#c9c3c5]">
-                {GIFT_DELIVERY_LABELS[card.delivery]}
+                {deliveryLabels[card.delivery]}
               </p>
             </div>
 
@@ -140,7 +158,7 @@ export function GiftCardReceiveScreen({
             <div className="mt-5 grid grid-cols-2 gap-3 border-t border-white/10 pt-4">
               <div>
                 <p className="text-[10px] uppercase tracking-[0.06em] text-[#aba3a5]">
-                  Nilai Saat Diberikan
+                  {pick("Nilai Saat Diberikan", "Value When Gifted")}
                 </p>
                 <p className="tnum mt-0.5 text-[15px] font-semibold text-[#f5f6f4]">
                   {card.snapshotIdr > 0 ? formatIdr(card.snapshotIdr) : "—"}
@@ -148,19 +166,19 @@ export function GiftCardReceiveScreen({
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-[0.06em] text-[#aba3a5]">
-                  Est. Buyback Hari Ini
+                  {pick("Est. Buyback Hari Ini", "Est. Buyback Today")}
                 </p>
                 <p className="tnum mt-0.5 text-[15px] font-semibold text-[var(--titanium-warm)]">
                   {liveBuybackIdr > 0
                     ? formatIdr(Math.round(liveBuybackIdr))
-                    : "Memuat..."}
+                    : pick("Memuat...", "Loading...")}
                 </p>
               </div>
             </div>
 
             {card.senderName && (
               <p className="mt-4 text-right text-[12px] text-[#aba3a5]">
-                Dengan hangat,{" "}
+                {pick("Dengan hangat,", "Warmly,")}{" "}
                 <span className="font-medium text-[#f5f6f4]">
                   {card.senderName}
                 </span>
@@ -177,14 +195,17 @@ export function GiftCardReceiveScreen({
                 <CheckCircle2 className="h-5 w-5" />
               </div>
               <p className="text-[14px] font-medium text-[var(--ink)]">
-                Tercatat di brankas Karatku Anda!
+                {pick(
+                  "Tercatat di brankas Karatku Anda!",
+                  "Saved to your Karatku vault!",
+                )}
               </p>
               <button
                 type="button"
                 onClick={onOpenVault}
                 className="btn-primary w-full text-[15px]"
               >
-                Lihat di Brankas
+                {pick("Lihat di Brankas", "View in Vault")}
               </button>
             </div>
           ) : (
@@ -196,10 +217,15 @@ export function GiftCardReceiveScreen({
                 className="btn-primary flex w-full items-center justify-center gap-2 text-[15px]"
               >
                 <Plus className="h-4 w-4" />
-                {saving ? "Menyimpan..." : "Simpan ke Brankas Karatku"}
+                {saving
+                  ? pick("Menyimpan...", "Saving...")
+                  : pick("Simpan ke Brankas Karatku", "Save to Karatku Vault")}
               </button>
               <p className="text-center text-[11px] text-[var(--ink-muted)]">
-                Langsung tercatat di perangkat Anda tanpa wajib membuat akun.
+                {pick(
+                  "Langsung tercatat di perangkat Anda tanpa wajib membuat akun.",
+                  "Saved locally on your device with no account required.",
+                )}
               </p>
             </>
           )}
@@ -217,21 +243,24 @@ export function GiftCardReceiveScreen({
               className="btn-tinted flex items-center justify-center gap-1.5 text-[13px]"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              Buat Kartu Sendiri
+              {pick("Buat Kartu Sendiri", "Create Your Own")}
             </button>
             <button
               type="button"
               onClick={onOpenVault}
               className="btn-secondary text-[13px]"
             >
-              Buka Brankas
+              {pick("Buka Brankas", "Open Vault")}
             </button>
           </div>
         </div>
       </div>
 
       <footer className="mt-6 text-center text-[11px] text-[var(--ink-tertiary)]">
-        Kartu ucapan &amp; catatan nilai emas non-kustodial · karatku.my.id
+        {pick(
+          "Kartu ucapan & catatan nilai emas non-kustodial · karatku.my.id",
+          "Non-custodial gold greeting card & value record · karatku.my.id",
+        )}
       </footer>
     </div>
   );
