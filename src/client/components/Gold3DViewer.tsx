@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
+  Camera,
   Maximize2,
   RotateCcw,
   Shield,
+  Sparkles,
   Sun,
   ZoomIn,
   ZoomOut,
@@ -23,6 +25,7 @@ const LIGHT_ORDER: StudioLightPreset[] = ["obsidian", "champagne", "gallery"];
 
 interface Gold3DViewerProps {
   asset: Gold3DAssetLike;
+  photoUrl?: string | null;
   heightClass?: string;
   onOpenShowcase?: () => void;
   className?: string;
@@ -30,6 +33,7 @@ interface Gold3DViewerProps {
 
 export function Gold3DViewer({
   asset,
+  photoUrl = null,
   heightClass = "h-[236px]",
   onOpenShowcase,
   className = "",
@@ -42,10 +46,19 @@ export function Gold3DViewer({
   const [zoomed, setZoomed] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
   const [interacted, setInteracted] = useState(false);
+  const [usePhotoModel, setUsePhotoModel] = useState(Boolean(photoUrl));
+  const [photoStatus, setPhotoStatus] = useState<"cutout" | "framed" | "fallback">(
+    photoUrl ? "cutout" : "fallback",
+  );
 
   useEffect(() => {
     setShowCertiCard(spec.hasCertiCard);
   }, [spec.assetId, spec.hasCertiCard]);
+
+  useEffect(() => {
+    setUsePhotoModel(Boolean(photoUrl));
+    setPhotoStatus(photoUrl ? "cutout" : "fallback");
+  }, [spec.assetId, photoUrl]);
 
   const kindLabel = getGold3DKindLabel(spec.kind, locale);
   const finishLabel = getGold3DFinishLabel(spec.finish, locale);
@@ -93,6 +106,8 @@ export function Gold3DViewer({
               spec={spec}
               showCertiCard={showCertiCard}
               lightPreset={lightPreset}
+              photoUrl={photoUrl}
+              usePhotoModel={usePhotoModel}
               loading
               ariaLabel={ariaLabel}
             />
@@ -105,6 +120,9 @@ export function Gold3DViewer({
             zoomed={zoomed}
             autoRotate={true}
             resetSignal={resetSignal}
+            photoUrl={photoUrl}
+            usePhotoModel={usePhotoModel}
+            onPhotoReady={setPhotoStatus}
             onInteract={() => setInteracted(true)}
             ariaLabel={ariaLabel}
           />
@@ -115,7 +133,9 @@ export function Gold3DViewer({
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
         <div className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-white/15 bg-black/40 px-2.5 py-1 backdrop-blur-md">
           <span className="rounded bg-[var(--titanium-warm)]/20 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.04em] text-[var(--titanium-warm)]">
-            3D
+            {photoUrl && usePhotoModel && photoStatus !== "fallback"
+              ? pick("FOTO 3D", "PHOTO 3D")
+              : "3D"}
           </span>
           <span className="truncate text-[11px] font-medium text-[#f4f4f5]">
             {subtitle}
@@ -123,6 +143,41 @@ export function Gold3DViewer({
         </div>
 
         <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+          {photoUrl && (
+            <button
+              type="button"
+              onClick={() => setUsePhotoModel((prev) => !prev)}
+              aria-pressed={usePhotoModel}
+              aria-label={
+                usePhotoModel
+                  ? pick("Beralih ke model 3D default", "Switch to default 3D model")
+                  : pick("Gunakan model 3D dari foto asli", "Use 3D model from actual photo")
+              }
+              title={
+                usePhotoModel
+                  ? pick("Mode Foto (ketuk untuk Default)", "Photo mode (tap for Default)")
+                  : pick("Mode Default (ketuk untuk Foto)", "Default mode (tap for Photo)")
+              }
+              className={`ios-press inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold backdrop-blur-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--titanium-warm)] ${
+                usePhotoModel
+                  ? "border-[var(--titanium-warm)]/55 bg-[var(--titanium-warm)]/24 text-[var(--titanium-warm)]"
+                  : "border-white/15 bg-black/40 text-white/85"
+              }`}
+            >
+              {usePhotoModel ? (
+                <>
+                  <Camera className="h-3 w-3" />
+                  <span>{pick("Foto", "Photo")}</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3 w-3" />
+                  <span>Default</span>
+                </>
+              )}
+            </button>
+          )}
+
           {spec.hasCertiCard && (
             <button
               type="button"

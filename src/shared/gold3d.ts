@@ -331,3 +331,176 @@ export function getGold3DFinishLabel(finish: Gold3DFinish, locale: Locale): stri
       return "Kombinasi";
   }
 }
+
+export type JewelryBoxSlotType = "ring_roll" | "bar_well" | "cushion";
+
+export interface JewelryBoxSlot {
+  assetId: string;
+  spec: Gold3DSpec;
+  slotType: JewelryBoxSlotType;
+  x: number;
+  z: number;
+  slotWidth: number;
+  slotDepth: number;
+  fitScale: number;
+}
+
+export interface JewelryBoxLayout {
+  boxWidth: number;
+  boxDepth: number;
+  trayWidth: number;
+  trayDepth: number;
+  columns: number;
+  rows: number;
+  slots: JewelryBoxSlot[];
+}
+
+function resolveSlotType(spec: Gold3DSpec): JewelryBoxSlotType {
+  if (spec.kind === "ring") return "ring_roll";
+  if (spec.kind === "bar") return "bar_well";
+  return "cushion";
+}
+
+function resolveSlotFitScale(
+  spec: Gold3DSpec,
+  slotWidth: number,
+  slotDepth: number,
+): number {
+  const usableW = slotWidth * 0.78;
+  const usableD = slotDepth * 0.78;
+
+  if (spec.kind === "bar") {
+    const baseW = (spec.barDimensions.width + spec.barDimensions.bevel * 2) * spec.scale;
+    const baseH = (spec.barDimensions.height + spec.barDimensions.bevel * 2) * spec.scale;
+    return clamp(Math.min(usableW / Math.max(0.2, baseW), usableD / Math.max(0.2, baseH)), 0.35, 0.95);
+  }
+  if (spec.kind === "bracelet") {
+    return clamp(Math.min(usableW / 2.65, usableD / 2.25), 0.34, 0.78);
+  }
+  if (spec.kind === "necklace" || spec.kind === "pendant") {
+    return clamp(Math.min(usableW / 2.2, usableD / 2.45), 0.35, 0.8);
+  }
+  if (spec.kind === "earrings") {
+    return clamp(Math.min(usableW / 2.55, usableD / 2.2), 0.35, 0.82);
+  }
+  if (spec.kind === "ring") {
+    return clamp(Math.min(usableW / 2.0, usableD / 2.0), 0.38, 0.82);
+  }
+  // medallion
+  return clamp(Math.min(usableW / 2.25, usableD / 2.25), 0.36, 0.82);
+}
+
+const SLOT_GROUP_ORDER: Record<JewelryBoxSlotType, number> = {
+  bar_well: 0,
+  ring_roll: 1,
+  cushion: 2,
+};
+
+export function computeJewelryBoxLayout(specs: Gold3DSpec[]): JewelryBoxLayout {
+  if (specs.length === 0) {
+    return {
+      boxWidth: 4.8,
+      boxDepth: 3.4,
+      trayWidth: 4.24,
+      trayDepth: 2.84,
+      columns: 0,
+      rows: 0,
+      slots: [],
+    };
+  }
+
+  // Group thoughtfully (bars in bullion wells, rings in ring rolls, other jewelry on cushions)
+  const ordered = [...specs].sort(
+    (a, b) => SLOT_GROUP_ORDER[resolveSlotType(a)] - SLOT_GROUP_ORDER[resolveSlotType(b)],
+  );
+
+  const count = ordered.length;
+  let columns: number;
+  let rows: number;
+  let slotWidth: number;
+  let slotDepth: number;
+
+  if (count === 1) {
+    columns = 1;
+    rows = 1;
+    slotWidth = 2.3;
+    slotDepth = 2.2;
+  } else if (count === 2) {
+    columns = 2;
+    rows = 1;
+    slotWidth = 2.05;
+    slotDepth = 2.15;
+  } else if (count === 3) {
+    columns = 3;
+    rows = 1;
+    slotWidth = 1.88;
+    slotDepth = 2.08;
+  } else if (count === 4) {
+    columns = 2;
+    rows = 2;
+    slotWidth = 1.98;
+    slotDepth = 1.95;
+  } else if (count <= 6) {
+    columns = 3;
+    rows = 2;
+    slotWidth = 1.82;
+    slotDepth = 1.85;
+  } else if (count <= 9) {
+    columns = 3;
+    rows = 3;
+    slotWidth = 1.72;
+    slotDepth = 1.75;
+  } else if (count <= 12) {
+    columns = 4;
+    rows = 3;
+    slotWidth = 1.62;
+    slotDepth = 1.68;
+  } else if (count <= 16) {
+    columns = 4;
+    rows = 4;
+    slotWidth = 1.56;
+    slotDepth = 1.58;
+  } else {
+    columns = 5;
+    rows = Math.ceil(count / 5);
+    slotWidth = 1.48;
+    slotDepth = 1.52;
+  }
+
+  const gap = 0.16;
+  const pad = 0.24;
+  const trayWidth = columns * slotWidth + (columns - 1) * gap + pad * 2;
+  const trayDepth = rows * slotDepth + (rows - 1) * gap + pad * 2;
+
+  const gridTotalW = columns * slotWidth + (columns - 1) * gap;
+  const gridTotalD = rows * slotDepth + (rows - 1) * gap;
+
+  const slots: JewelryBoxSlot[] = ordered.map((spec, index) => {
+    const col = index % columns;
+    const row = Math.floor(index / columns);
+    const x = -gridTotalW / 2 + slotWidth / 2 + col * (slotWidth + gap);
+    const z = -gridTotalD / 2 + slotDepth / 2 + row * (slotDepth + gap);
+    const slotType = resolveSlotType(spec);
+    return {
+      assetId: spec.assetId,
+      spec,
+      slotType,
+      x,
+      z,
+      slotWidth,
+      slotDepth,
+      fitScale: resolveSlotFitScale(spec, slotWidth, slotDepth),
+    };
+  });
+
+  return {
+    boxWidth: trayWidth + 0.56,
+    boxDepth: trayDepth + 0.56,
+    trayWidth,
+    trayDepth,
+    columns,
+    rows,
+    slots,
+  };
+}
+

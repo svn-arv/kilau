@@ -95,4 +95,24 @@ describe("Gold3DViewer", () => {
     expect(screen.getByRole("button", { name: /Zoom in 3D view/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Reset 3D angle/i })).toBeTruthy();
   });
+
+  it("shows Photo / Default toggle when photoUrl is provided", async () => {
+    render(
+      <I18nProvider initialLocale="en">
+        <Gold3DViewer asset={ROSE_RING} photoUrl="https://example.com/ring.jpg" />
+      </I18nProvider>,
+    );
+
+    const toggleBtn = screen.getByRole("button", {
+      name: /Switch to default 3D model/i,
+    });
+    expect(toggleBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("Photo")).toBeTruthy();
+    expect(await screen.findByAltText("Cincin Rose Gold")).toBeTruthy();
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("Default")).toBeTruthy();
+    expect(screen.queryByAltText("Cincin Rose Gold")).toBeNull();
+  });
 });

@@ -6,6 +6,8 @@ interface Gold3DFallbackCardProps {
   spec: Gold3DSpec;
   showCertiCard: boolean;
   lightPreset: StudioLightPreset;
+  photoUrl?: string | null;
+  usePhotoModel?: boolean;
   loading?: boolean;
   ariaLabel: string;
 }
@@ -14,6 +16,8 @@ export function Gold3DFallbackCard({
   spec,
   showCertiCard,
   lightPreset,
+  photoUrl = null,
+  usePhotoModel = true,
   loading = false,
   ariaLabel,
 }: Gold3DFallbackCardProps) {
@@ -57,7 +61,23 @@ export function Gold3DFallbackCard({
           transformStyle: "preserve-3d",
         }}
       >
-        {spec.kind === "bar" ? (
+        {photoUrl && usePhotoModel ? (
+          <div
+            className="relative h-[168px] w-[142px] overflow-hidden rounded-[16px] border-[3px] p-1.5 shadow-2xl"
+            style={{
+              background: `linear-gradient(145deg, ${spec.secondaryHex} 0%, ${spec.primaryHex} 55%, #a87b2d 100%)`,
+              borderColor: "rgba(255,248,220,0.65)",
+            }}
+          >
+            <div className="relative h-full w-full overflow-hidden rounded-[11px] bg-black/25">
+              <img
+                src={photoUrl}
+                alt={spec.name}
+                className="h-full w-full object-cover"
+              />
+            </div>
+          </div>
+        ) : spec.kind === "bar" ? (
           showCardFrame ? (
             <div
               className="relative flex h-[176px] w-[124px] flex-col items-center justify-between rounded-[14px] border p-2.5 shadow-2xl"

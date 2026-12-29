@@ -47,6 +47,7 @@ import {
   getJewelryTypeLabels,
   getStatusLabels,
 } from "../lib/labels";
+import { findPrimaryItemPhotoDoc } from "../lib/useAssetPhotos";
 import { AssetHandoffModal } from "./AssetHandoffModal";
 import { CurrencyInput } from "./FormattedInputs";
 import { Gold3DViewer } from "./Gold3DViewer";
@@ -296,6 +297,10 @@ export function AssetDetailModal({
 
             <Gold3DViewer
               asset={asset}
+              photoUrl={(() => {
+                const photoDoc = findPrimaryItemPhotoDoc(asset);
+                return photoDoc ? signedUrls[photoDoc.id] || null : null;
+              })()}
               heightClass="h-[224px]"
               className="mt-3"
               onOpenShowcase={

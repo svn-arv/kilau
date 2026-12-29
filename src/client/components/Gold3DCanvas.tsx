@@ -2,6 +2,10 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import * as THREE from "three";
 import type { Gold3DSpec, StudioLightPreset } from "../../shared/gold3d";
 import {
+  buildPhoto3DAssetGroup,
+  loadPhotoAnalysisFromUrl,
+} from "../lib/gold3dPhoto";
+import {
   buildGold3DAssetGroup,
   createStudioEnvMap,
   isWebGLSupported,
@@ -16,6 +20,9 @@ export interface Gold3DCanvasProps {
   zoomed: boolean;
   autoRotate: boolean;
   resetSignal: number;
+  photoUrl?: string | null;
+  usePhotoModel?: boolean;
+  onPhotoReady?: (mode: "cutout" | "framed" | "fallback") => void;
   onInteract?: () => void;
   className?: string;
   ariaLabel: string;
@@ -28,6 +35,9 @@ export default function Gold3DCanvas({
   zoomed,
   autoRotate,
   resetSignal,
+  photoUrl = null,
+  usePhotoModel = true,
+  onPhotoReady,
   onInteract,
   className = "",
   ariaLabel,
@@ -292,31 +302,61 @@ export default function Gold3DCanvas({
     }
   }, [lightPreset, webglFailed]);
 
-  // Build or swap the procedural 3D asset mesh when spec or CertiCard toggle changes
+  // Build or swap the 3D asset mesh (photo-reconstructed if photoUrl & enabled, else procedural default)
   useEffect(() => {
     const { pivot, camera } = sceneRefs.current;
     if (!pivot || !camera || webglFailed) return;
 
-    if (sceneRefs.current.built) {
-      pivot.remove(sceneRefs.current.built.group);
-      sceneRefs.current.built.dispose();
-      sceneRefs.current.built = null;
+    let cancelled = false;
+
+    const mountBuilt = (built: BuiltGold3DAsset) => {
+      if (cancelled) {
+        built.dispose();
+        return;
+      }
+      if (sceneRefs.current.built) {
+        pivot.remove(sceneRefs.current.built.group);
+        sceneRefs.current.built.dispose();
+        sceneRefs.current.built = null;
+      }
+      sceneRefs.current.built = built;
+      pivot.add(built.group);
+
+      stateRef.current.baseDistance = built.baseDistance;
+      stateRef.current.entryScale = stateRef.current.reducedMotion ? 1 : 0.84;
+      stateRef.current.rotX = spec.kind === "bar" ? 0.08 : 0.14;
+      stateRef.current.rotY = spec.kind === "bar" ? -0.32 : -0.38;
+      stateRef.current.velX = 0;
+      stateRef.current.velY = 0;
+      camera.position.z = stateRef.current.zoomed
+        ? built.baseDistance * 0.72
+        : built.baseDistance;
+    };
+
+    // Always mount procedural default immediately so there is never an empty flash
+    mountBuilt(buildGold3DAssetGroup(spec, { showCertiCard }));
+
+    if (photoUrl && usePhotoModel) {
+      void loadPhotoAnalysisFromUrl(photoUrl).then((photoData) => {
+        if (cancelled) return;
+        if (!photoData) {
+          onPhotoReady?.("fallback");
+          return;
+        }
+        const photoBuilt = buildPhoto3DAssetGroup(spec, photoData, {
+          showCertiCard,
+        });
+        mountBuilt(photoBuilt);
+        onPhotoReady?.(photoData.mode);
+      });
+    } else {
+      onPhotoReady?.("fallback");
     }
 
-    const built = buildGold3DAssetGroup(spec, { showCertiCard });
-    sceneRefs.current.built = built;
-    pivot.add(built.group);
-
-    stateRef.current.baseDistance = built.baseDistance;
-    stateRef.current.entryScale = stateRef.current.reducedMotion ? 1 : 0.84;
-    stateRef.current.rotX = spec.kind === "bar" ? 0.08 : 0.14;
-    stateRef.current.rotY = spec.kind === "bar" ? -0.32 : -0.38;
-    stateRef.current.velX = 0;
-    stateRef.current.velY = 0;
-    camera.position.z = stateRef.current.zoomed
-      ? built.baseDistance * 0.72
-      : built.baseDistance;
-  }, [spec, showCertiCard, webglFailed]);
+    return () => {
+      cancelled = true;
+    };
+  }, [spec, showCertiCard, photoUrl, usePhotoModel, onPhotoReady, webglFailed]);
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -384,6 +424,8 @@ export default function Gold3DCanvas({
         spec={spec}
         showCertiCard={showCertiCard}
         lightPreset={lightPreset}
+        photoUrl={photoUrl}
+        usePhotoModel={usePhotoModel}
         ariaLabel={ariaLabel}
       />
     );

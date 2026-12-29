@@ -112,7 +112,7 @@ const ASSETS: FullAsset[] = [
 ];
 
 describe("Vault3DShowcase", () => {
-  it("renders accessible carousel, wraps prev/next, syncs marker dots, privacyBlur, and detail click", () => {
+  it("opens in Jewelry Box mode by default, selects pieces, applies privacyBlur, and switches into Carousel mode", async () => {
     const onSelectAsset = vi.fn();
     render(
       <Vault3DShowcase
@@ -126,34 +126,56 @@ describe("Vault3DShowcase", () => {
       />,
     );
 
-    const carousel = screen.getByRole("region", { name: "Galeri Brankas 3D" });
-    expect(carousel.getAttribute("aria-roledescription")).toBe("carousel");
-    expect(screen.getAllByRole("group", { name: /dari 2/i })).toHaveLength(2);
-    expect(screen.getByText("1 / 2")).toBeTruthy();
+    // Default mode is Jewelry Box (Kotak Brankas)
+    const boxToggle = screen.getByRole("button", { name: "Kotak Brankas" });
+    expect(boxToggle.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("2 item di kotak")).toBeTruthy();
 
-    // Active dot marked with aria-current="true"
-    const dot1 = screen.getByRole("button", { name: /Buka aset 1: Antam 10g CertiCard/i });
-    const dot2 = screen.getByRole("button", { name: /Buka aset 2: Cincin Nikah Rose/i });
-    expect(dot1.getAttribute("aria-current")).toBe("true");
-    expect(dot2.getAttribute("aria-current")).toBeNull();
+    // Fallback jewelry box renders all pieces laid bare
+    expect(
+      await screen.findByRole("region", { name: "Kotak perhiasan brankas 3D" }),
+    ).toBeTruthy();
 
-    // Privacy blur applied to valuation
+    // Privacy blur applied to valuation in summary card
     const valNode = screen.getByText(/20\.000\.000/);
     expect(valNode.className).toContain("privacy-blur");
 
-    // Previous from first wraps cleanly to last (2 / 2)
-    fireEvent.click(screen.getByRole("button", { name: "Aset sebelumnya" }));
-    expect(screen.getByText("2 / 2")).toBeTruthy();
-    expect(dot2.getAttribute("aria-current")).toBe("true");
-    expect(screen.getByText("Cincin · 18K · Rose Gold")).toBeTruthy();
+    // Select second piece via horizontal tray listbox
+    fireEvent.click(
+      screen.getByRole("option", { name: /Cincin Nikah Rose/i }),
+    );
+    expect(
+      screen.getByRole("option", { name: /Cincin Nikah Rose/i }).getAttribute("aria-selected"),
+    ).toBe("true");
 
-    // Next from last wraps cleanly back to first (1 / 2)
+    // Toggle Top-Down & Lid controls
+    const topDownBtn = screen.getByRole("button", { name: /Tampilan dari atas/i });
+    fireEvent.click(topDownBtn);
+    expect(topDownBtn.getAttribute("aria-pressed")).toBe("true");
+
+    const lidBtn = screen.getByRole("button", { name: /Sembunyikan tutup kotak/i });
+    fireEvent.click(lidBtn);
+    expect(lidBtn.getAttribute("aria-pressed")).toBe("false");
+
+    // Jump straight to 360° Carousel focused on selected ring
+    fireEvent.click(screen.getByRole("button", { name: /Putar 360°/i }));
+
+    const carousel = screen.getByRole("region", { name: "Galeri Brankas 3D" });
+    expect(carousel.getAttribute("aria-roledescription")).toBe("carousel");
+    expect(screen.getAllByRole("group", { name: /dari 2/i })).toHaveLength(2);
+    expect(screen.getByText("2 / 2")).toBeTruthy();
+
+    const dot1 = screen.getByRole("button", { name: /Buka aset 1: Antam 10g CertiCard/i });
+    const dot2 = screen.getByRole("button", { name: /Buka aset 2: Cincin Nikah Rose/i });
+    expect(dot2.getAttribute("aria-current")).toBe("true");
+
+    // Next wraps cleanly from last to first (1 / 2)
     fireEvent.click(screen.getByRole("button", { name: "Aset berikutnya" }));
     expect(screen.getByText("1 / 2")).toBeTruthy();
     expect(dot1.getAttribute("aria-current")).toBe("true");
 
-    // Marker dot click navigates directly to asset 2
-    fireEvent.click(dot2);
+    // Previous wraps cleanly from first to last (2 / 2)
+    fireEvent.click(screen.getByRole("button", { name: "Aset sebelumnya" }));
     expect(screen.getByText("2 / 2")).toBeTruthy();
 
     // View Details calls onSelectAsset with exact ID
@@ -162,7 +184,7 @@ describe("Vault3DShowcase", () => {
     expect(onSelectAsset).toHaveBeenCalledWith("ring-2");
   });
 
-  it("renders in English with I18nProvider", () => {
+  it("renders Jewelry Box and Carousel in English with I18nProvider", async () => {
     render(
       <I18nProvider initialLocale="en">
         <Vault3DShowcase
@@ -178,6 +200,11 @@ describe("Vault3DShowcase", () => {
       </I18nProvider>,
     );
 
+    expect(screen.getByRole("button", { name: "Jewelry Box" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("2 pieces in box")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Inspect 360°/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Carousel" }));
     expect(screen.getByRole("region", { name: "3D Vault Showcase" })).toBeTruthy();
     expect(screen.getByText("2 / 2")).toBeTruthy();
     expect(screen.getByText("Ring · 18K · Rose Gold")).toBeTruthy();
