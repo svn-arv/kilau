@@ -49,6 +49,7 @@ import {
 } from "../lib/labels";
 import { AssetHandoffModal } from "./AssetHandoffModal";
 import { CurrencyInput } from "./FormattedInputs";
+import { Gold3DViewer } from "./Gold3DViewer";
 
 interface AssetDetailModalProps {
   userId: string;
@@ -67,6 +68,7 @@ interface AssetDetailModalProps {
     notes: string | null;
   }) => Promise<void>;
   onDocumentsChanged: () => Promise<void>;
+  onOpen3DShowcase?: (assetId: string) => void;
 }
 
 export function AssetDetailModal({
@@ -80,6 +82,7 @@ export function AssetDetailModal({
   onDelete,
   onDispose,
   onDocumentsChanged,
+  onOpen3DShowcase,
 }: AssetDetailModalProps) {
   const { locale, pick } = useI18n();
   const brandLabels = getBrandLabels(locale);
@@ -290,6 +293,20 @@ export function AssetDetailModal({
             <p className="mt-0.5 px-0.5 text-[13px] text-[var(--ink-muted)]">
               {statusLabels[asset.status]} &middot; {locationName}
             </p>
+
+            <Gold3DViewer
+              asset={asset}
+              heightClass="h-[224px]"
+              className="mt-3"
+              onOpenShowcase={
+                onOpen3DShowcase
+                  ? () => {
+                      onClose();
+                      onOpen3DShowcase(asset.id);
+                    }
+                  : undefined
+              }
+            />
 
             <div className="titanium-card mt-3 rounded-[22px] p-5">
               <div className="relative">

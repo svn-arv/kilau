@@ -138,6 +138,7 @@ Personal gold vault and valuation PWA for the Indonesian market.
 
 - Indonesian payment rails: **QRIS, e-wallets, and Virtual Accounts** via **Mayar.id** (or Midtrans Snap) — no credit-card auto-debit required.
 - Non-custodial social sharing: Karatku never holds funds or custodial digital gold (avoiding BI PJP / Bappebti / OJK custodial licensing). Both **Kartu Kado / THR Emas** (`/kado#<base64url>`) and **Hibah / Serah Terima Catatan** (`/hibah#<base64url>`) encode payloads strictly in URL hash fragments (never transmitted to servers) and strip private storage locations and private photos.
+- **Interactive 3D Vault Objects (`v0.9.0`)**: Free for everyone (lazy-loaded Three.js PBR bundle). Procedurally turns every asset into an interactive 3D object (`bar` with optional sealed CertiCard blister & engraved serial/brand/weight, `ring`, `bracelet`, `necklace`, `pendant`, `earrings`, `medallion`) using real `goldColor`, `karatLabel`, `purityPct`, and `grossWeightG`. Exposed in both the Asset Detail 3D Inspector and the swipeable 3D Vault Showcase carousel (`Brankas` → `3D` view).
 
 ## 7. Architecture
 

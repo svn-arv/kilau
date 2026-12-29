@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
+  Box,
   Calculator,
   ChevronRight,
   Eye,
@@ -9,6 +10,7 @@ import {
   Gift,
   Home,
   LineChart,
+  List,
   Lock,
   Plus,
   Search,
@@ -117,6 +119,7 @@ import { PinLockScreen } from "./components/PinLockScreen";
 import { PricesView } from "./components/PricesView";
 import { ProPaywallModal } from "./components/ProPaywallModal";
 import { SettingsView } from "./components/SettingsView";
+import { Vault3DShowcase } from "./components/Vault3DShowcase";
 import { VaultAnalyticsModal } from "./components/VaultAnalyticsModal";
 
 type TabKey = "home" | "vault" | "prices" | "settings";
@@ -242,6 +245,8 @@ export function App() {
     "all",
   );
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
+  const [vaultViewMode, setVaultViewMode] = useState<"list" | "3d">("list");
+  const [showcaseFocusId, setShowcaseFocusId] = useState<string | null>(null);
 
   const [showForm, setShowForm] = useState(false);
   const [formDefaultCategory, setFormDefaultCategory] =
@@ -1212,17 +1217,33 @@ export function App() {
                   {formatIdr(Math.round(summary.totalBuybackIdr))}
                 </p>
 
-                <p
-                  className={`tnum mt-2 text-[13px] font-medium ${privacyBlur} ${
-                    summary.unrealizedPnlIdr >= 0
-                      ? "text-[var(--malachite-dark)]"
-                      : "text-[var(--hematite-dark)]"
-                  }`}
-                >
-                  {summary.unrealizedPnlIdr >= 0 ? "+" : ""}
-                  {formatIdr(Math.round(summary.unrealizedPnlIdr))} (
-                  {summary.unrealizedPnlPct.toFixed(1)}%)
-                </p>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <p
+                    className={`tnum text-[13px] font-medium ${privacyBlur} ${
+                      summary.unrealizedPnlIdr >= 0
+                        ? "text-[var(--malachite-dark)]"
+                        : "text-[var(--hematite-dark)]"
+                    }`}
+                  >
+                    {summary.unrealizedPnlIdr >= 0 ? "+" : ""}
+                    {formatIdr(Math.round(summary.unrealizedPnlIdr))} (
+                    {summary.unrealizedPnlPct.toFixed(1)}%)
+                  </p>
+                  {summary.activeCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowcaseFocusId(null);
+                        setVaultViewMode("3d");
+                        setTab("vault");
+                      }}
+                      className="ios-press inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.1] px-2.5 py-1 text-[11px] font-semibold text-[var(--titanium-warm)] backdrop-blur-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--titanium-warm)]"
+                    >
+                      <Box className="h-3.5 w-3.5" />
+                      {pick("3D Brankas", "3D Vault")}
+                    </button>
+                  )}
+                </div>
 
                 <div className="mt-5 grid grid-cols-3 gap-3 border-t border-white/[0.1] pt-3.5">
                   <div>
@@ -1715,6 +1736,42 @@ export function App() {
               </select>
             </div>
 
+            <div className="flex items-center justify-between px-0.5">
+              <p className="tnum text-[12px] font-medium text-[var(--ink-muted)]">
+                {filteredAssets.length}{" "}
+                {pick(
+                  "aset",
+                  filteredAssets.length === 1 ? "asset" : "assets",
+                )}
+              </p>
+              <div
+                className="segmented-track grid-cols-2"
+                role="group"
+                aria-label={pick("Mode tampilan brankas", "Vault view mode")}
+              >
+                <button
+                  type="button"
+                  data-active={vaultViewMode === "list"}
+                  aria-pressed={vaultViewMode === "list"}
+                  onClick={() => setVaultViewMode("list")}
+                  className="segmented-item inline-flex min-h-[28px] items-center gap-1.5 px-2.5 text-[12px]"
+                >
+                  <List className="h-3.5 w-3.5" />
+                  {pick("Daftar", "List")}
+                </button>
+                <button
+                  type="button"
+                  data-active={vaultViewMode === "3d"}
+                  aria-pressed={vaultViewMode === "3d"}
+                  onClick={() => setVaultViewMode("3d")}
+                  className="segmented-item inline-flex min-h-[28px] items-center gap-1.5 px-2.5 text-[12px]"
+                >
+                  <Box className="h-3.5 w-3.5" />
+                  3D
+                </button>
+              </div>
+            </div>
+
             {filteredAssets.length === 0 ? (
               <div className="mineral-group p-8 text-center">
                 <p className="text-[15px] font-medium text-[var(--ink)]">
@@ -1727,6 +1784,17 @@ export function App() {
                   )}
                 </p>
               </div>
+            ) : vaultViewMode === "3d" ? (
+              <Vault3DShowcase
+                assets={filteredAssets}
+                initialAssetId={showcaseFocusId}
+                locations={locations}
+                snapshots={snapshots}
+                ref24kBuybackIdr={summary.ref24kBuybackIdr}
+                valuationSettings={valuationSettings}
+                privacyBlur={privacyBlur}
+                onSelectAsset={(id) => setSelectedAssetId(id)}
+              />
             ) : (
               <ul className="mineral-group overflow-hidden">
                 {filteredAssets.map((asset, index) => {
@@ -1967,6 +2035,11 @@ export function App() {
           onDelete={() => handleDeleteAsset(selectedAsset)}
           onDispose={(input) => handleDisposeAsset(selectedAsset.id, input)}
           onDocumentsChanged={refreshActiveWorkspace}
+          onOpen3DShowcase={(id) => {
+            setShowcaseFocusId(id);
+            setVaultViewMode("3d");
+            setTab("vault");
+          }}
         />
       )}
 

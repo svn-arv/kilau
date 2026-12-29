@@ -367,6 +367,18 @@
     overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
   }
+
+  .vault-carousel-track {
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    touch-action: manipulation;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .vault-carousel-track {
+      scroll-behavior: smooth;
+    }
+  }
 }
 
 @keyframes viewEnter {
