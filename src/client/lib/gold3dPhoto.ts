@@ -1,12 +1,18 @@
 import * as THREE from "three";
 import type { Gold3DSpec } from "../../shared/gold3d";
-import { analyzePhotoPixels, type PhotoSegmentationMode } from "./gold3dPhotoMath";
+import {
+  analyzePhotoPixels,
+  type PhotoExtractionOptions,
+  type PhotoSegmentationMode,
+} from "./gold3dPhotoMath";
 import type { BuiltGold3DAsset } from "./gold3dScene";
+import { serializePhoto3DPrefs } from "./photo3dPrefs";
 
 export interface Photo3DData {
   url: string;
   mode: PhotoSegmentationMode;
   aspectRatio: number;
+  reliefDepth: number;
   colorCanvas: HTMLCanvasElement;
   bumpCanvas: HTMLCanvasElement;
   croppedMask: Uint8Array;
@@ -15,7 +21,7 @@ export interface Photo3DData {
   maskHeight: number;
 }
 
-const MAX_CACHE_ENTRIES = 40;
+const MAX_CACHE_ENTRIES = 48;
 const analysisCache = new Map<string, Promise<Photo3DData | null>>();
 
 function clamp(v: number, min: number, max: number): number {
@@ -107,11 +113,15 @@ function resampleGridFloat(
   return out;
 }
 
-export function loadPhotoAnalysisFromUrl(url: string): Promise<Photo3DData | null> {
+export function loadPhotoAnalysisFromUrl(
+  url: string,
+  options?: PhotoExtractionOptions | null,
+): Promise<Photo3DData | null> {
   if (typeof document === "undefined" || !url) {
     return Promise.resolve(null);
   }
-  const existing = analysisCache.get(url);
+  const cacheKey = `${url}::${serializePhoto3DPrefs(options)}`;
+  const existing = analysisCache.get(cacheKey);
   if (existing) return existing;
 
   const task = (async (): Promise<Photo3DData | null> => {
@@ -121,8 +131,8 @@ export function loadPhotoAnalysisFromUrl(url: string): Promise<Photo3DData | nul
       const natH = img.naturalHeight || img.height;
       if (natW < 8 || natH < 8) return null;
 
-      // Downscale working analysis canvas to <= 120px for <15ms mobile segmentation
-      const maxWork = 120;
+      // Working analysis canvas <= 144px for crisp detail in <20ms on mobile
+      const maxWork = 144;
       const workScale = Math.min(1, maxWork / Math.max(natW, natH));
       const workW = Math.max(16, Math.round(natW * workScale));
       const workH = Math.max(16, Math.round(natH * workScale));
@@ -134,7 +144,7 @@ export function loadPhotoAnalysisFromUrl(url: string): Promise<Photo3DData | nul
       if (!wCtx) return null;
       wCtx.drawImage(img, 0, 0, workW, workH);
       const imageData = wCtx.getImageData(0, 0, workW, workH);
-      const analysis = analyzePhotoPixels(imageData.data, workW, workH);
+      const analysis = analyzePhotoPixels(imageData.data, workW, workH, options ?? {});
 
       // Build crisp cropped high-res canvas (<= 512px) for PBR texture mapping
       const srcCropX = (analysis.crop.minX / workW) * natW;
@@ -172,16 +182,17 @@ export function loadPhotoAnalysisFromUrl(url: string): Promise<Photo3DData | nul
       }
       bCtx.putImageData(bData, 0, 0);
 
-      // Downsample mask/heightmap cleanly for balanced volumetric mesh (<= 56x56 quads)
-      const meshMax = 52;
+      // Higher-resolution mesh grid (up to 72x72) for smooth jewelry contours
+      const meshMax = 72;
       const aspect = analysis.aspectRatio;
-      const maskWidth = aspect >= 1 ? meshMax : Math.max(18, Math.round(meshMax * aspect));
-      const maskHeight = aspect >= 1 ? Math.max(18, Math.round(meshMax / aspect)) : meshMax;
+      const maskWidth = aspect >= 1 ? meshMax : Math.max(22, Math.round(meshMax * aspect));
+      const maskHeight = aspect >= 1 ? Math.max(22, Math.round(meshMax / aspect)) : meshMax;
 
       return {
         url,
         mode: analysis.mode,
         aspectRatio: aspect,
+        reliefDepth: clamp(options?.reliefDepth ?? 1.0, 0.4, 1.8),
         colorCanvas,
         bumpCanvas,
         croppedMask: resampleGridMask(
@@ -210,7 +221,7 @@ export function loadPhotoAnalysisFromUrl(url: string): Promise<Photo3DData | nul
     const oldestKey = analysisCache.keys().next().value;
     if (oldestKey) analysisCache.delete(oldestKey);
   }
-  analysisCache.set(url, task);
+  analysisCache.set(cacheKey, task);
   return task;
 }
 
@@ -337,15 +348,63 @@ function buildSculptedCutoutGeometries(
     }
   }
 
-  // Stitch silhouette boundary edges between front and back surfaces so there are no hollow seams
+  // Collect boundary edges & run 2-pass Laplacian smoothing on silhouette vertices
+  // to eliminate jagged pixel-staircase outlines on curved rings/pendants
+  const boundaryPairs: Array<[number, number]> = [];
+  const adj = new Map<number, Set<number>>();
+  const addBoundaryEdge = (p1: number, p2: number) => {
+    const i1 = vertexIndex[p1];
+    const i2 = vertexIndex[p2];
+    if (i1 === -1 || i2 === -1) return;
+    boundaryPairs.push([i1, i2]);
+    if (!adj.has(i1)) adj.set(i1, new Set());
+    if (!adj.has(i2)) adj.set(i2, new Set());
+    adj.get(i1)!.add(i2);
+    adj.get(i2)!.add(i1);
+  };
+
+  for (let cy = 0; cy < ch; cy++) {
+    for (let cx = 0; cx < cw; cx++) {
+      if (!cellSolid(cx, cy)) continue;
+      if (!cellSolid(cx, cy - 1)) addBoundaryEdge(cy * gw + cx + 1, cy * gw + cx);
+      if (!cellSolid(cx, cy + 1)) addBoundaryEdge((cy + 1) * gw + cx, (cy + 1) * gw + cx + 1);
+      if (!cellSolid(cx - 1, cy)) addBoundaryEdge(cy * gw + cx, (cy + 1) * gw + cx);
+      if (!cellSolid(cx + 1, cy)) addBoundaryEdge((cy + 1) * gw + cx + 1, cy * gw + cx + 1);
+    }
+  }
+
+  for (let pass = 0; pass < 2; pass++) {
+    const updates: Array<[number, number, number]> = [];
+    adj.forEach((neighbors, idx) => {
+      if (neighbors.size < 2) return;
+      let sx = 0;
+      let sy = 0;
+      neighbors.forEach((n) => {
+        sx += frontPositions[n * 3];
+        sy += frontPositions[n * 3 + 1];
+      });
+      const avgX = sx / neighbors.size;
+      const avgY = sy / neighbors.size;
+      const nx = frontPositions[idx * 3] * 0.52 + avgX * 0.48;
+      const ny = frontPositions[idx * 3 + 1] * 0.52 + avgY * 0.48;
+      updates.push([idx, nx, ny]);
+    });
+    for (const [idx, nx, ny] of updates) {
+      frontPositions[idx * 3] = nx;
+      frontPositions[idx * 3 + 1] = ny;
+      backPositions[idx * 3] = nx;
+      backPositions[idx * 3 + 1] = ny;
+      frontUvs[idx * 2] = clamp(nx / worldW + 0.5, 0, 1);
+      frontUvs[idx * 2 + 1] = clamp(ny / worldH + 0.5, 0, 1);
+    }
+  }
+
+  // Stitch smoothed silhouette boundary edges between front and back surfaces
   const edgePositions: number[] = [];
   const edgeIndices: number[] = [];
   let eVert = 0;
 
-  const addSideQuad = (p1: number, p2: number) => {
-    const i1 = vertexIndex[p1];
-    const i2 = vertexIndex[p2];
-    if (i1 === -1 || i2 === -1) return;
+  for (const [i1, i2] of boundaryPairs) {
     const f1x = frontPositions[i1 * 3];
     const f1y = frontPositions[i1 * 3 + 1];
     const f1z = frontPositions[i1 * 3 + 2];
@@ -359,16 +418,6 @@ function buildSculptedCutoutGeometries(
     edgeIndices.push(eVert, eVert + 2, eVert + 1);
     edgeIndices.push(eVert + 1, eVert + 2, eVert + 3);
     eVert += 4;
-  };
-
-  for (let cy = 0; cy < ch; cy++) {
-    for (let cx = 0; cx < cw; cx++) {
-      if (!cellSolid(cx, cy)) continue;
-      if (!cellSolid(cx, cy - 1)) addSideQuad(cy * gw + cx + 1, cy * gw + cx);
-      if (!cellSolid(cx, cy + 1)) addSideQuad((cy + 1) * gw + cx, (cy + 1) * gw + cx + 1);
-      if (!cellSolid(cx - 1, cy)) addSideQuad(cy * gw + cx, (cy + 1) * gw + cx);
-      if (!cellSolid(cx + 1, cy)) addSideQuad((cy + 1) * gw + cx + 1, cy * gw + cx + 1);
-    }
   }
 
   const frontGeo = new THREE.BufferGeometry();
@@ -535,7 +584,7 @@ export function buildPhoto3DAssetGroup(
     const { frontGeo, backGeo, edgeGeo } = buildSculptedCutoutGeometries(
       photo,
       1.92,
-      0.26,
+      0.26 * photo.reliefDepth,
     );
     trackGeo(frontGeo);
     trackGeo(backGeo);

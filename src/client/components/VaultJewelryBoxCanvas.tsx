@@ -15,6 +15,11 @@ import {
 } from "../lib/gold3dBoxScene";
 import { loadPhotoAnalysisFromUrl, type Photo3DData } from "../lib/gold3dPhoto";
 import { createStudioEnvMap, isWebGLSupported } from "../lib/gold3dScene";
+import {
+  loadAllPhoto3DPrefs,
+  PHOTO3D_PREFS_EVENT,
+  serializePhoto3DPrefs,
+} from "../lib/photo3dPrefs";
 import { Gold3DBoxFallback } from "./Gold3DBoxFallback";
 
 export interface VaultJewelryBoxCanvasProps {
@@ -47,19 +52,34 @@ export default function VaultJewelryBoxCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(() => !isWebGLSupported());
   const [photoDataMap, setPhotoDataMap] = useState<Record<string, Photo3DData | null>>({});
+  const [prefsVersion, setPrefsVersion] = useState(0);
+
+  useEffect(() => {
+    const onPrefsChanged = () => setPrefsVersion((v) => v + 1);
+    window.addEventListener(PHOTO3D_PREFS_EVENT, onPrefsChanged);
+    return () => window.removeEventListener(PHOTO3D_PREFS_EVENT, onPrefsChanged);
+  }, []);
 
   const items = useMemo(
     () => assets.map((asset) => ({ assetId: asset.id, spec: buildGold3DSpec(asset) })),
     [assets],
   );
 
-  // Load any available product photos asynchronously on-device
+  // Load any available product photos asynchronously on-device using saved Focus & Extract prefs
+  const allPrefs = useMemo(() => {
+    void prefsVersion;
+    return loadAllPhoto3DPrefs();
+  }, [prefsVersion]);
+
   const photoKey = useMemo(
     () =>
       items
-        .map((item) => `${item.assetId}:${photoUrlsByAssetId[item.assetId] ?? ""}`)
+        .map(
+          (item) =>
+            `${item.assetId}:${photoUrlsByAssetId[item.assetId] ?? ""}:${serializePhoto3DPrefs(allPrefs[item.assetId])}`,
+        )
         .join("|"),
-    [items, photoUrlsByAssetId],
+    [items, photoUrlsByAssetId, allPrefs],
   );
 
   useEffect(() => {
@@ -75,7 +95,7 @@ export default function VaultJewelryBoxCanvas({
 
     void Promise.all(
       entries.map(async ([assetId, url]) => {
-        const data = await loadPhotoAnalysisFromUrl(url);
+        const data = await loadPhotoAnalysisFromUrl(url, allPrefs[assetId] ?? null);
         return [assetId, data] as const;
       }),
     ).then((results) => {

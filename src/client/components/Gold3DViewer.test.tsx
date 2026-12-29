@@ -114,5 +114,21 @@ describe("Gold3DViewer", () => {
     expect(toggleBtn.getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByText("Default")).toBeTruthy();
     expect(screen.queryByAltText("Cincin Rose Gold")).toBeNull();
+
+    // Open interactive Focus & Extract studio modal and apply custom settings
+    fireEvent.click(
+      screen.getByRole("button", { name: /Focus and extract 3D object from photo/i }),
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Focus & Extract 3D Object" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Gold Frame" }));
+    fireEvent.click(screen.getByRole("button", { name: /Apply to 3D/i }));
+    expect(
+      screen.queryByRole("dialog", { name: "Focus & Extract 3D Object" }),
+    ).toBeNull();
+    expect(window.localStorage.getItem("karatku:photo3d-prefs:v1")).toContain(
+      '"mode":"framed"',
+    );
   });
 });

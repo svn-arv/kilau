@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
+  Crop,
   Layers,
   LayoutGrid,
   RotateCcw,
@@ -36,6 +37,7 @@ import { getBrandLabels, getStatusLabels } from "../lib/labels";
 import { useAssetPhotos } from "../lib/useAssetPhotos";
 import { Gold3DBoxFallback } from "./Gold3DBoxFallback";
 import { Gold3DViewer } from "./Gold3DViewer";
+import { Photo3DExtractorModal } from "./Photo3DExtractorModal";
 
 const LazyVaultJewelryBoxCanvas = lazy(
   () => import("./VaultJewelryBoxCanvas"),
@@ -98,6 +100,7 @@ export function Vault3DShowcase({
   const [zoomed, setZoomed] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
   const [boxInteracted, setBoxInteracted] = useState(false);
+  const [showBoxExtractor, setShowBoxExtractor] = useState(false);
 
   const trackRef = useRef<HTMLDivElement | null>(null);
   const settledIndexRef = useRef(initialIndex);
@@ -654,6 +657,17 @@ export function Vault3DShowcase({
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
+                {activeHasPhoto && (
+                  <button
+                    type="button"
+                    onClick={() => setShowBoxExtractor(true)}
+                    aria-label={pick("Atur fokus dan ekstrak foto 3D", "Focus and extract 3D object from photo")}
+                    title={pick("Fokus & Ekstrak", "Focus & Extract")}
+                    className="btn-secondary inline-flex items-center justify-center px-2.5 text-[13px]"
+                  >
+                    <Crop className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowcaseMode("carousel")}
@@ -672,6 +686,15 @@ export function Vault3DShowcase({
               </div>
             </div>
           </div>
+
+          {showBoxExtractor && activeHasPhoto && (
+            <Photo3DExtractorModal
+              assetId={activeAsset.id}
+              assetName={activeAsset.name}
+              photoUrl={photoUrlsByAssetId[activeAsset.id]}
+              onClose={() => setShowBoxExtractor(false)}
+            />
+          )}
 
           {/* Accessible Horizontal Tray Selector Strip */}
           {assets.length > 1 && (

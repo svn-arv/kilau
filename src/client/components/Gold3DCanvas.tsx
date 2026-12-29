@@ -5,6 +5,7 @@ import {
   buildPhoto3DAssetGroup,
   loadPhotoAnalysisFromUrl,
 } from "../lib/gold3dPhoto";
+import type { PhotoExtractionOptions } from "../lib/gold3dPhotoMath";
 import {
   buildGold3DAssetGroup,
   createStudioEnvMap,
@@ -22,6 +23,7 @@ export interface Gold3DCanvasProps {
   resetSignal: number;
   photoUrl?: string | null;
   usePhotoModel?: boolean;
+  extractionPrefs?: PhotoExtractionOptions | null;
   onPhotoReady?: (mode: "cutout" | "framed" | "fallback") => void;
   onInteract?: () => void;
   className?: string;
@@ -37,6 +39,7 @@ export default function Gold3DCanvas({
   resetSignal,
   photoUrl = null,
   usePhotoModel = true,
+  extractionPrefs = null,
   onPhotoReady,
   onInteract,
   className = "",
@@ -337,7 +340,7 @@ export default function Gold3DCanvas({
     mountBuilt(buildGold3DAssetGroup(spec, { showCertiCard }));
 
     if (photoUrl && usePhotoModel) {
-      void loadPhotoAnalysisFromUrl(photoUrl).then((photoData) => {
+      void loadPhotoAnalysisFromUrl(photoUrl, extractionPrefs).then((photoData) => {
         if (cancelled) return;
         if (!photoData) {
           onPhotoReady?.("fallback");
@@ -356,7 +359,15 @@ export default function Gold3DCanvas({
     return () => {
       cancelled = true;
     };
-  }, [spec, showCertiCard, photoUrl, usePhotoModel, onPhotoReady, webglFailed]);
+  }, [
+    spec,
+    showCertiCard,
+    photoUrl,
+    usePhotoModel,
+    extractionPrefs,
+    onPhotoReady,
+    webglFailed,
+  ]);
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
     event.currentTarget.setPointerCapture?.(event.pointerId);
